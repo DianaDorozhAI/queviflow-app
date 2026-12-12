@@ -104,30 +104,31 @@ async def _claim(session_factory: async_sessionmaker[AsyncSession]) -> tuple | N
         )
         if not claimed.rowcount:
             return None
-        connection = await session.get(ModelConnection, attempt.owner_id)
+        # Older attempts stored a single provider at the root of the snapshot.
+        provider = attempt.snapshot[stage].get("provider") or attempt.snapshot.get("provider")
+        connection = await session.get(ModelConnection, (attempt.owner_id, provider)) if provider else None
         owner = await session.get(Member, attempt.owner_id)
         key = (
             connection.encrypted_key
             if connection is not None
-            and connection.provider == attempt.snapshot["provider"]
             and owner
             and owner.is_active
             else None
         )
-        return attempt.id, attempt.task_id, stage, attempt.snapshot, attempt.draft, key
+        return attempt.id, attempt.task_id, stage, attempt.snapshot, attempt.draft, provider, key
 
 
 async def process_next(session_factory: async_sessionmaker[AsyncSession]) -> bool:
     job = await _claim(session_factory)
     if job is None:
         return False
-    attempt_id, task_id, stage, snapshot, draft, encrypted_key = job
+    attempt_id, task_id, stage, snapshot, draft, provider, encrypted_key = job
     profile = snapshot[stage]
     result: str | None = None
     review: dict | None = None
     error: str | None = None
     try:
-        if encrypted_key is None:
+        if encrypted_key is None or provider is None:
             raise model_provider.ModelError("connection_invalid")
         context = dict(snapshot["input"])
         for key in ("attachments", "project_documents"):
@@ -176,7 +177,7 @@ async def process_next(session_factory: async_sessionmaker[AsyncSession]) -> boo
             )
         async with asyncio.timeout(85):
             result = await model_provider.invoke(
-                snapshot["provider"],
+                provider,
                 key=model_provider.decrypt_key(encrypted_key),
                 model=profile["model"],
                 instructions=f"{instruction}\n\nAgent instructions:\n{profile['instructions']}",

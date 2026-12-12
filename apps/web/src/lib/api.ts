@@ -494,13 +494,20 @@ export const taskGitHub = {
   ),
 };
 
-export type AiProvider = "openai" | "codex";
+export type AiProvider = "openai" | "anthropic" | "ollama" | "codex";
+
+export interface AiConnection {
+  provider: AiProvider;
+  model: string;
+  available: boolean;
+}
 
 export interface AiProfile {
   id: string;
   name: string;
   instructions: string;
   model: string | null;
+  provider: AiProvider;
 }
 
 export interface AiSetup {
@@ -509,6 +516,8 @@ export interface AiSetup {
   provider: AiProvider;
   local_codex: boolean;
   model: string;
+  providers: AiProvider[];
+  connections: AiConnection[];
   profiles: AiProfile[];
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { aiCopy, aiError, type AiCopy } from "../lib/aiCopy";
+import { aiProviders } from "../lib/aiProviders";
 import { managedAi, taskGitHub, type AiAttempt, type AiState, type Task } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { gitHubCopy, gitHubError } from "../lib/gitHubCopy";
@@ -125,7 +126,9 @@ export function TaskAiWorkflow({ task, onOpenTask, onOpenContext }: {
     queryKey: qk.aiTemplates(), queryFn: managedAi.templates, enabled: canStart && !!setup?.connected,
   });
   const templates = templatesQuery.data ?? [];
-  const profileIds = new Set(setup?.profiles.map(({ id }) => id));
+  const activeProviders = new Set(setup?.connections.filter(({ available }) => available).map(({ provider }) => provider));
+  const profiles = setup?.profiles.filter(({ provider }) => activeProviders.has(provider)) ?? [];
+  const profileIds = new Set(profiles.map(({ id }) => id));
   const reviewId = reviewEnabled ? reviewer || null : null;
   const activeTemplate = templates.find((item) => item.id === selectedTemplateId
     && item.worker_id === worker && item.reviewer_id === reviewId);
@@ -219,15 +222,17 @@ export function TaskAiWorkflow({ task, onOpenTask, onOpenContext }: {
           </Select>}
           <Select id="ai-worker" label={copy.worker} value={worker} required onChange={(event) => setWorker(event.target.value)}>
             <option value="">{copy.select}</option>
-            {setup.profiles.map((profile) => <option key={profile.id} value={profile.id} disabled={profile.id === reviewer}>{profile.name}</option>)}
+            {profiles.map((profile) => <option key={profile.id} value={profile.id} disabled={profile.id === reviewer}>
+              {profile.name} ({aiProviders[profile.provider].label})
+            </option>)}
           </Select>
           <div className="flex flex-wrap gap-2">
-            {setup.profiles.length > 0 && <Button type="button" size="sm" variant="secondary"
+            {profiles.length > 0 && <Button type="button" size="sm" variant="secondary"
               onClick={() => setTemplatesOpen(true)}>{copy.templates}</Button>}
             <Button type="button" size="sm" variant="secondary" onClick={() => setProfileOpen(true)}>
               {copy.create}
             </Button>
-            {setup.profiles.length >= 2 && <Button type="button" size="sm" variant="secondary"
+            {(profiles.length >= 2 || reviewEnabled) && <Button type="button" size="sm" variant="secondary"
               aria-expanded={reviewEnabled} aria-controls={reviewEnabled ? "ai-reviewer" : undefined}
               onClick={() => {
                 if (reviewEnabled) setReviewer("");
@@ -239,7 +244,9 @@ export function TaskAiWorkflow({ task, onOpenTask, onOpenContext }: {
           {reviewEnabled && <Select id="ai-reviewer" label={copy.reviewer} value={reviewer}
             required onChange={(event) => setReviewer(event.target.value)}>
             <option value="">{copy.select}</option>
-            {setup.profiles.map((profile) => <option key={profile.id} value={profile.id} disabled={profile.id === worker}>{profile.name}</option>)}
+            {profiles.map((profile) => <option key={profile.id} value={profile.id} disabled={profile.id === worker}>
+              {profile.name} ({aiProviders[profile.provider].label})
+            </option>)}
           </Select>}
         </div>
         {branches.length > 0 && <div className="space-y-2 rounded-lg border border-gray-200 bg-white p-3">
@@ -261,8 +268,9 @@ export function TaskAiWorkflow({ task, onOpenTask, onOpenContext }: {
           {latest ? copy.startAgain : copy.start}
         </Button>
       </form>
-      {profileOpen && <AgentProfileDialog onClose={() => setProfileOpen(false)} onSaved={(profile) => setWorker(profile.id)} />}
-      {templatesOpen && <AiLaunchTemplatesDialog templates={templatesQuery} profiles={setup.profiles}
+      {profileOpen && <AgentProfileDialog connections={setup.connections}
+        onClose={() => setProfileOpen(false)} onSaved={(profile) => setWorker(profile.id)} />}
+      {templatesOpen && <AiLaunchTemplatesDialog templates={templatesQuery} profiles={profiles}
         current={{ worker_id: worker, reviewer_id: reviewId }} copy={copy} onClose={() => setTemplatesOpen(false)} />}
     </> : setup && <div className="space-y-1 text-sm">
       <p className="text-gray-600">{copy.setupFirst}</p>

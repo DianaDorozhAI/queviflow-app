@@ -55,6 +55,7 @@ class Settings(BaseSettings):
 
     # Fernet key kept by the deployment for encrypting member-owned model keys.
     model_encryption_key: str | None = None
+    ollama_base_url: str | None = None
     local_codex_executable: str | None = None
     local_codex_pairing_code: str | None = None
 

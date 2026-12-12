@@ -19,7 +19,7 @@ RESOURCES = Path(__file__).resolve().parent
 MIGRATIONS = (
     "0001_initial.sql", "0002_project_rules.sql", "0003_github.sql", "0004_github_signin.sql",
     "0005_report_rule_review.sql", "0006_github_rule_delivery.sql", "0007_context_sources.sql",
-    "0008_context_documents.sql", "0009_github_license.sql",
+    "0008_context_documents.sql", "0009_github_license.sql", "0010_model_providers.sql",
 )
 
 

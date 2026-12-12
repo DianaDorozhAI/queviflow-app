@@ -1,9 +1,11 @@
-"""OpenAI API and opt-in local Codex model providers."""
+"""Model providers for managed task runs."""
 
 import asyncio
 import hmac
 import json
 from tempfile import TemporaryDirectory
+from typing import Literal
+from urllib.parse import urlsplit
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
@@ -11,6 +13,13 @@ from cryptography.fernet import Fernet, InvalidToken
 from app.config import settings
 
 DEFAULT_MODEL = "gpt-4.1-mini"
+Provider = Literal["openai", "anthropic", "ollama", "codex"]
+DEFAULT_MODELS: dict[Provider, str] = {
+    "openai": DEFAULT_MODEL,
+    "anthropic": "claude-sonnet-4-6",
+    "ollama": "",
+    "codex": "default",
+}
 
 
 class ModelError(Exception):
@@ -23,10 +32,41 @@ def local_codex_available() -> bool:
     )
 
 
+def ollama_url() -> str | None:
+    if settings.env == "desktop":
+        return "http://127.0.0.1:11434"
+    url = (settings.ollama_base_url or "").strip().rstrip("/")
+    try:
+        parts = urlsplit(url)
+        if (
+            parts.scheme in ("http", "https") and parts.hostname and not parts.username
+            and parts.password is None and not parts.query and not parts.fragment
+        ):
+            return url
+    except ValueError:
+        pass
+    return None
+
+
+def available_providers() -> list[Provider]:
+    providers: list[Provider] = ["openai", "anthropic"]
+    if ollama_url():
+        providers.append("ollama")
+    if local_codex_available():
+        providers.append("codex")
+    return providers
+
+
 async def invoke(provider: str, **kwargs) -> str:
+    if provider == "openai":
+        return await complete(**kwargs)
+    if provider == "anthropic":
+        return await complete_anthropic(**kwargs)
+    if provider == "ollama":
+        return await complete_ollama(**kwargs)
     if provider == "codex":
         return await complete_codex(**kwargs)
-    return await complete(**kwargs)
+    raise ModelError("provider_disabled")
 
 
 async def complete_codex(
@@ -104,10 +144,7 @@ async def complete_codex(
             answers.append(item.get("text", ""))
     if not answers or not answers[-1].strip():
         raise ModelError("invalid_response")
-    answer = answers[-1].strip()
-    if json_result and answer.startswith("```") and answer.endswith("```"):
-        answer = answer.partition("\n")[2][:-3].strip()
-    return answer
+    return _content(answers[-1], json_result)
 
 
 def key_cipher() -> Fernet:
@@ -144,33 +181,108 @@ async def complete(
     }
     if json_result:
         body["response_format"] = {"type": "json_object"}
+    payload = await _request(
+        "https://api.openai.com/v1/chat/completions", body,
+        headers={"Authorization": f"Bearer {key}"},
+    )
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(45, connect=5)) as client:
-            response = await client.post(
-                "https://api.openai.com/v1/chat/completions",
-                headers={"Authorization": f"Bearer {key}"},
-                json=body,
-            )
+        choice = payload["choices"][0]
+        content = choice["message"]["content"]
+        if choice.get("finish_reason") not in ("stop", None):
+            raise ModelError("invalid_response")
+    except (KeyError, TypeError, IndexError, AttributeError):
+        raise ModelError("invalid_response") from None
+    return _content(content, json_result)
+
+
+async def complete_anthropic(
+    *, key: str, model: str, instructions: str, context: str,
+    max_tokens: int = 1700, json_result: bool = False,
+) -> str:
+    if json_result:
+        instructions += "\nReturn only one JSON object. Do not wrap it in Markdown."
+    payload = await _request(
+        "https://api.anthropic.com/v1/messages",
+        {
+            "model": model,
+            "max_tokens": max_tokens,
+            "system": instructions,
+            "messages": [{"role": "user", "content": context}],
+        },
+        headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
+    )
+    try:
+        if payload["stop_reason"] not in ("end_turn", "stop_sequence"):
+            raise ModelError("invalid_response")
+        content = "\n".join(
+            block["text"] for block in payload["content"] if block["type"] == "text"
+        )
+    except (KeyError, TypeError):
+        raise ModelError("invalid_response") from None
+    return _content(content, json_result)
+
+
+async def complete_ollama(
+    *, key: str, model: str, instructions: str, context: str,
+    max_tokens: int = 1700, json_result: bool = False,
+) -> str:
+    url = ollama_url()
+    if not url:
+        raise ModelError("provider_disabled")
+    body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": instructions},
+            {"role": "user", "content": context},
+        ],
+        "stream": False,
+        "options": {"num_predict": max_tokens},
+    }
+    if json_result:
+        body["format"] = "json"
+    # The endpoint belongs to the installation. Clients cannot submit URLs.
+    payload = await _request(f"{url}/api/chat", body, local=True)
+    try:
+        if payload["done"] is not True or payload.get("done_reason") == "length":
+            raise ModelError("invalid_response")
+        return _content(payload["message"]["content"], json_result)
+    except (KeyError, TypeError, AttributeError):
+        raise ModelError("invalid_response") from None
+
+
+def _content(content: object, json_result: bool) -> str:
+    if not isinstance(content, str):
+        raise ModelError("invalid_response")
+    text = content.strip()
+    if json_result and text.startswith("```") and text.endswith("```"):
+        text = text.partition("\n")[2][:-3].strip()
+    if not text:
+        raise ModelError("invalid_response")
+    return text
+
+
+async def _request(
+    url: str, body: dict, *, headers: dict | None = None, local: bool = False,
+) -> dict:
+    timeout = httpx.Timeout(75 if local else 45, connect=5)
+    unavailable = "ollama_unavailable" if local else "provider_unavailable"
+    try:
+        async with httpx.AsyncClient(timeout=timeout, trust_env=not local) as client:
+            response = await client.post(url, headers=headers, json=body)
     except httpx.TimeoutException:
         raise ModelError("provider_timeout") from None
     except httpx.RequestError:
-        raise ModelError("provider_unavailable") from None
-    if response.is_error:
+        raise ModelError(unavailable) from None
+    if not response.is_success:
         errors = {
-            400: "model_unavailable",
-            401: "connection_invalid",
-            403: "model_unavailable",
-            404: "model_unavailable",
-            429: "provider_limit",
+            400: "model_unavailable", 401: "connection_invalid", 402: "provider_limit",
+            403: "model_unavailable", 404: "model_unavailable", 429: "provider_limit",
         }
-        raise ModelError(errors.get(response.status_code, "provider_unavailable"))
+        raise ModelError(errors.get(response.status_code, unavailable))
     try:
-        choice = response.json()["choices"][0]
-        content = choice["message"]["content"]
-    except (ValueError, KeyError, TypeError, IndexError):
+        payload = response.json()
+    except ValueError:
         raise ModelError("invalid_response") from None
-    if choice.get("finish_reason") not in ("stop", None) or not isinstance(content, str):
+    if not isinstance(payload, dict):
         raise ModelError("invalid_response")
-    if not content.strip():
-        raise ModelError("invalid_response")
-    return content.strip()
+    return payload

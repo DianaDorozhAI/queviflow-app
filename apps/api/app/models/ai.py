@@ -26,7 +26,7 @@ class ModelConnection(Base, TimestampMixin):
     )
     encrypted_key: Mapped[str] = mapped_column(Text, nullable=False)
     default_model: Mapped[str] = mapped_column(String(120), nullable=False)
-    provider: Mapped[str] = mapped_column(String(16), nullable=False, default="openai")
+    provider: Mapped[str] = mapped_column(String(16), primary_key=True, default="openai")
 
 
 class ManagedAgent(Base, TimestampMixin):
@@ -40,6 +40,7 @@ class ManagedAgent(Base, TimestampMixin):
     )
     instructions: Mapped[str] = mapped_column(Text, nullable=False)
     model: Mapped[str | None] = mapped_column(String(120))
+    provider: Mapped[str] = mapped_column(String(16), nullable=False, default="openai")
 
 
 class AiLaunchTemplate(Base, TimestampMixin):

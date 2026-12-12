@@ -30,12 +30,19 @@ router = APIRouter(prefix="/ai", tags=["managed-ai"])
 Session = Annotated[AsyncSession, Depends(get_session)]
 Human = Annotated[Member, Depends(get_current_member)]
 ModelName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+Provider = model_provider.Provider
 
 
 class ConnectionIn(BaseModel):
     api_key: SecretStr | None = None
-    model: ModelName = model_provider.DEFAULT_MODEL
-    provider: Literal["openai", "codex"] = "openai"
+    model: ModelName | None = None
+    provider: Provider = "openai"
+
+
+class ConnectionOut(BaseModel):
+    provider: Provider
+    model: str
+    available: bool
 
 
 class ProfileIn(BaseModel):
@@ -44,18 +51,22 @@ class ProfileIn(BaseModel):
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)
     ]
     model: ModelName | None = None
+    provider: Provider | None = None
 
 
 class ProfileOut(ProfileIn):
     id: UUID
+    provider: Provider
 
 
 class SetupOut(BaseModel):
     available: bool
     connected: bool
     model: str
-    provider: Literal["openai", "codex"]
+    provider: Provider
     local_codex: bool
+    providers: list[Provider]
+    connections: list[ConnectionOut]
     profiles: list[ProfileOut]
 
 
@@ -166,13 +177,42 @@ def _profile_out(profile: ManagedAgent, agent: Member) -> ProfileOut:
         name=agent.display_name,
         instructions=profile.instructions,
         model=profile.model,
+        provider=profile.provider,
     )
+
+
+async def _saved_connections(session: AsyncSession, owner_id: UUID) -> list[ModelConnection]:
+    connections = await session.scalars(
+        select(ModelConnection).where(ModelConnection.owner_id == owner_id)
+    )
+    order = list(model_provider.DEFAULT_MODELS)
+    return sorted(connections, key=lambda item: order.index(item.provider))
+
+
+async def _require_connection(
+    session: AsyncSession, owner_id: UUID, provider: Provider | None,
+) -> ModelConnection:
+    providers = model_provider.available_providers()
+    if provider is not None:
+        if provider not in providers:
+            raise HTTPException(409, "provider_disabled")
+        connection = await session.get(ModelConnection, (owner_id, provider))
+    else:
+        connection = next(
+            (item for item in await _saved_connections(session, owner_id) if item.provider in providers),
+            None,
+        )
+    if connection is None:
+        raise HTTPException(409, "connection_required")
+    return connection
 
 
 @router.get("/setup", response_model=SetupOut)
 async def setup(current: Human, session: Session) -> SetupOut:
     _require_human(current)
-    connection = await session.get(ModelConnection, current.id)
+    saved = await _saved_connections(session, current.id)
+    providers = model_provider.available_providers()
+    default = next((item for item in saved if item.provider in providers), None)
     try:
         model_provider.key_cipher()
         available = True
@@ -188,10 +228,19 @@ async def setup(current: Human, session: Session) -> SetupOut:
     ).all()
     return SetupOut(
         available=available,
-        connected=connection is not None and available,
-        model=connection.default_model if connection else model_provider.DEFAULT_MODEL,
-        provider=connection.provider if connection else "openai",
-        local_codex=model_provider.local_codex_available(),
+        connected=default is not None and available,
+        model=default.default_model if default else model_provider.DEFAULT_MODEL,
+        provider=default.provider if default else "openai",
+        local_codex="codex" in providers,
+        providers=providers,
+        connections=[
+            ConnectionOut(
+                provider=item.provider,
+                model=item.default_model,
+                available=available and item.provider in providers,
+            )
+            for item in saved
+        ],
         profiles=[_profile_out(profile, agent) for profile, agent in profiles],
     )
 
@@ -199,22 +248,34 @@ async def setup(current: Human, session: Session) -> SetupOut:
 @router.put("/connection", response_model=SetupOut)
 async def connect(body: ConnectionIn, current: Human, session: Session) -> SetupOut:
     _require_human(current)
+    provider = body.provider
+    if provider not in model_provider.available_providers():
+        raise HTTPException(409, "provider_disabled")
+    identity = (current.id, provider)
+    existing = await session.get(ModelConnection, identity)
+    previous_secret = existing.encrypted_key if existing else None
+    model = body.model or (existing.default_model if existing else model_provider.DEFAULT_MODELS[provider])
+    if not model:
+        raise HTTPException(422, "model_required")
+    supplied_key = body.api_key.get_secret_value().strip() if body.api_key else ""
+    requires_key = provider != "ollama"
+    if requires_key and not (supplied_key or previous_secret):
+        raise HTTPException(422, "key_required")
+    if requires_key and (len(supplied_key) > 512 or not supplied_key.isascii()
+                         or any(char.isspace() for char in supplied_key)):
+        raise HTTPException(422, "connection_invalid")
+    # Release the desktop's SQLite writer lock before calling the provider.
+    await session.commit()
     try:
         cipher = model_provider.key_cipher()
-        existing = await session.get(ModelConnection, current.id)
-        key = body.api_key.get_secret_value().strip() if body.api_key else ""
-        if not key and (existing is None or existing.provider != body.provider):
-            raise HTTPException(422, "key_required")
-        if key and (len(key) > 512 or not key.isascii() or any(char.isspace() for char in key)):
-            raise HTTPException(422, "connection_invalid")
-        key = key or model_provider.decrypt_key(existing.encrypted_key)
+        key = "" if not requires_key else supplied_key or model_provider.decrypt_key(previous_secret)
         await model_provider.invoke(
-            body.provider,
+            provider,
             key=key,
-            model=body.model,
+            model=model,
             instructions="Reply with OK only.",
             context="Connection check.",
-            max_tokens=16,
+            max_tokens=16 if provider in ("openai", "codex") else 64,
         )
     except model_provider.ModelError as exc:
         raise HTTPException(
@@ -223,13 +284,17 @@ async def connect(body: ConnectionIn, current: Human, session: Session) -> Setup
 
     # Serialize first-time saves for the same member. The network call already finished.
     await session.execute(select(Member.id).where(Member.id == current.id).with_for_update())
-    existing = await session.get(ModelConnection, current.id, populate_existing=True)
+    existing = await session.get(ModelConnection, identity, populate_existing=True)
+    if requires_key and not supplied_key and (
+        existing is None or existing.encrypted_key != previous_secret
+    ):
+        raise HTTPException(409, "connection_changed")
     if existing is None:
-        existing = ModelConnection(owner_id=current.id)
+        existing = ModelConnection(owner_id=current.id, provider=provider)
         session.add(existing)
-    existing.encrypted_key = cipher.encrypt(key.encode()).decode()
-    existing.default_model = body.model
-    existing.provider = body.provider
+    if not existing.encrypted_key or (requires_key and supplied_key):
+        existing.encrypted_key = cipher.encrypt(key.encode()).decode()
+    existing.default_model = model
     await session.flush()
     return await setup(current, session)
 
@@ -237,15 +302,15 @@ async def connect(body: ConnectionIn, current: Human, session: Session) -> Setup
 @router.post("/profiles", status_code=201, response_model=ProfileOut)
 async def create_profile(body: ProfileIn, current: Human, session: Session) -> ProfileOut:
     _require_human(current)
-    if await session.get(ModelConnection, current.id) is None:
-        raise HTTPException(409, "connection_required")
+    connection = await _require_connection(session, current.id, body.provider)
     agent = Member(
         workspace_id=current.workspace_id, kind="agent", display_name=body.name, is_active=True
     )
     session.add(agent)
     await session.flush()
     profile = ManagedAgent(
-        agent_id=agent.id, owner_id=current.id, instructions=body.instructions, model=body.model
+        agent_id=agent.id, owner_id=current.id, instructions=body.instructions,
+        model=body.model, provider=connection.provider,
     )
     session.add(profile)
     await session.flush()
@@ -258,6 +323,9 @@ async def edit_profile(
 ) -> ProfileOut:
     _require_human(current)
     profile, agent = await _owned_profile(session, current, agent_id)
+    if body.provider is not None and body.provider != profile.provider:
+        await _require_connection(session, current.id, body.provider)
+        profile.provider = body.provider
     agent.display_name, profile.instructions, profile.model = (
         body.name,
         body.instructions,
@@ -433,13 +501,6 @@ async def start(task_id: UUID, body: StartIn, current: Human, session: Session) 
             raise HTTPException(409, "external_agent_assigned")
     if body.worker_id == body.reviewer_id:
         raise HTTPException(422, "distinct_agents_required")
-    connection = await session.get(ModelConnection, current.id)
-    if connection is None:
-        raise HTTPException(409, "connection_required")
-    try:
-        model_provider.decrypt_key(connection.encrypted_key)
-    except model_provider.ModelError as exc:
-        raise HTTPException(409, str(exc)) from None
     snapshot = {
         "input": {
             "title": task.title,
@@ -449,8 +510,24 @@ async def start(task_id: UUID, body: StartIn, current: Human, session: Session) 
             },
         },
         "initial_status": task.status,
-        "provider": connection.provider,
     }
+    profiles = {"work": body.worker_id}
+    if body.reviewer_id is not None:
+        profiles["review"] = body.reviewer_id
+    for stage, agent_id in profiles.items():
+        profile, agent = await _owned_profile(session, current, agent_id)
+        connection = await _require_connection(session, current.id, profile.provider)
+        try:
+            model_provider.decrypt_key(connection.encrypted_key)
+        except model_provider.ModelError as exc:
+            raise HTTPException(409, str(exc)) from None
+        snapshot[stage] = {
+            "id": str(agent_id),
+            "name": agent.display_name,
+            "instructions": profile.instructions,
+            "provider": connection.provider,
+            "model": profile.model or connection.default_model,
+        }
     snapshot["input"]["attachments"] = await attachments.snapshot_for_run(session, task_id)
     documents = await session.scalars(
         select(ContextDocument)
@@ -484,17 +561,6 @@ async def start(task_id: UUID, body: StartIn, current: Human, session: Session) 
             AppliedRule.model_validate(rules[rule_id], from_attributes=True).model_dump(mode="json")
             for rule_id in ids
         ]
-    profiles = {"work": body.worker_id}
-    if body.reviewer_id is not None:
-        profiles["review"] = body.reviewer_id
-    for stage, key in profiles.items():
-        profile, agent = await _owned_profile(session, current, key)
-        snapshot[stage] = {
-            "id": str(key),
-            "name": agent.display_name,
-            "instructions": profile.instructions,
-            "model": profile.model or connection.default_model,
-        }
     if code is not None:
         snapshot["github"] = code
     session.add(
