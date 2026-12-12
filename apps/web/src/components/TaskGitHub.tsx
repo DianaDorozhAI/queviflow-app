@@ -95,7 +95,8 @@ export function TaskGitHub({ taskId, productId, onOpenTask }: {
         {login && <span className="text-xs text-gray-600">{copy.connected} @{login}</span>}
       </div>
       {connection.isPending && <p role="status" className="text-sm text-gray-600">{copy.loading}</p>}
-      {connection.data && !connection.data.licensed && <a className="text-sm font-medium underline" href="/landing/index.html#pricing">
+      {connection.data && !connection.data.licensed && <a className="text-sm font-medium underline"
+        href="https://queviflow.ru/#pricing" target="_blank" rel="noreferrer">
         {lang === "ru" ? "Тариф QueviFlow Plus" : "QueviFlow Plus plan"}
       </a>}
       {!active.length && connectPrompt}

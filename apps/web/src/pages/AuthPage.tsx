@@ -7,6 +7,7 @@ import { LangSwitcher, useLang, useT } from "../lib/i18n";
 import { AuthFlowGraphic } from "../components/AuthFlowGraphic";
 import { GitHubSignIn } from "../components/GitHubSignIn";
 import { WorkspaceBrand } from "../components/WorkspaceBrand";
+import { DesktopUpdates } from "../components/DesktopUpdates";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import "./auth-page.css";
@@ -114,6 +115,7 @@ export function AuthPage() {
             <WorkspaceBrand light />
           </Link>
           <div className="qf-auth-header-actions">
+            {desktop && <DesktopUpdates />}
             {!desktop && (
               <Link to="/landing" className="qf-auth-back">
                 {ru ? "О продукте" : "About QueviFlow"}<span aria-hidden="true">↗</span>

@@ -3,6 +3,7 @@ productName: QueviFlow
 artifactName: QueviFlow-${version}-${os}-${arch}.${ext}
 files:
   - main.cjs
+  - updates.cjs
 extraResources:
   - from: dist/web
     to: web

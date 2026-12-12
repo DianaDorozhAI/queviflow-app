@@ -6,6 +6,7 @@ const path = require("node:path");
 const readline = require("node:readline");
 const { pathToFileURL } = require("node:url");
 const desktopPackage = require("./package.json");
+const { checkUpdates, releaseUrl } = require("./updates.cjs");
 
 const scheme = "queflow";
 const workspaceUrl = "queflow://app";
@@ -38,6 +39,8 @@ let window;
 let backend;
 let shutdown;
 let quitting = false;
+let updateDownload;
+let updateRequest = 0;
 
 function isWorkspace(url) {
   const parsed = URL.parse(url);
@@ -118,6 +121,19 @@ function installProtocol(api, transportKey) {
   protocol.handle(scheme, async request => {
     if (!isWorkspace(request.url)) return new Response(null, { status: 404 });
     const url = new URL(request.url);
+    if (url.pathname === "/desktop/updates" && request.method === "GET") {
+      const requestId = ++updateRequest;
+      const current = app.getVersion();
+      const headers = { "Cache-Control": "no-store" };
+      try {
+        const update = await checkUpdates(current);
+        // A previous page may still be waiting for its response after a reload.
+        if (requestId === updateRequest) updateDownload = update.download;
+        return Response.json(update, { headers });
+      } catch {
+        return Response.json({ current, status: "error" }, { headers });
+      }
+    }
     if (url.pathname.startsWith("/api/")) {
       const headers = new Headers({ "X-Queflow-Desktop": transportKey });
       for (const name of ["content-type", "x-auth-token"]) {
@@ -183,12 +199,15 @@ function openWorkspace() {
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
-    const target = new URL(url);
+    const target = URL.parse(url);
+    if (!target || target.username || target.password) return { action: "deny" };
     const github = target.origin === "https://github.com" && (
       target.pathname === "/login/device"
       || /^\/[a-z\d_.-]+\/[a-z\d_.-]+\/(?:pull\/\d+|tree\/queflow\/[a-f0-9]{32})$/i.test(target.pathname)
     );
-    if (github || target.href === "https://queviflow.ru/#pricing") {
+    if (github || target.href === "https://queviflow.ru/#pricing"
+      || target.href === "https://queviflow.ru/#international-payment"
+      || target.href === releaseUrl || target.href === updateDownload) {
       void shell.openExternal(target.href).catch(() => {});
     }
     return { action: "deny" };
