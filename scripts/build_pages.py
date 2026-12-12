@@ -30,6 +30,8 @@ def build(destination: Path, repository_url: str) -> None:
     offer_html = None
     offer_link = ""
     privacy_link = ""
+    support_href = ""
+    support_link = ""
     seller_json = os.getenv("QUEVIFLOW_PUBLIC_SELLER_CONTACTS", "").strip()
     if seller_json:
         seller = json.loads(seller_json)
@@ -41,6 +43,8 @@ def build(destination: Path, repository_url: str) -> None:
         offer_html = template.substitute({key: escape(value) for key, value in contacts.items()})
         offer_link = '<a href="offer.html" data-en="Terms and seller details (RU)">Оферта и&nbsp;реквизиты</a>'
         privacy_link = '<a href="offer.html#privacy" data-en="Privacy policy (RU)">Политика конфиденциальности</a>'
+        support_href = escape(f"mailto:{contacts['email']}", quote=True)
+        support_link = f'<a href="{support_href}" data-en="Support">Поддержка</a>'
 
     html = (landing / "index.html").read_text(encoding="utf-8")
     checkout_origin = os.getenv("QUEVIFLOW_BILLING_ORIGIN", "").strip().rstrip("/")
@@ -61,7 +65,10 @@ def build(destination: Path, repository_url: str) -> None:
         """)
         html = html.replace(
             '<a id="pr-order-pay"',
-            f'<p>{offer_link} · {privacy_link}</p>\n      <a id="pr-order-pay"',
+            f'<p>{offer_link} · {privacy_link}</p>\n'
+            f'      <p><a href="{support_href}" data-en="Having trouble paying? Contact support.">'
+            'Проблемы с&nbsp;оплатой? Напишите в&nbsp;поддержку.</a></p>\n'
+            '      <a id="pr-order-pay"',
             1,
         )
     installer = f"{repository_url}/releases/download/v{DESKTOP_VERSION}/QueviFlow-{DESKTOP_VERSION}"
@@ -91,6 +98,7 @@ def build(destination: Path, repository_url: str) -> None:
       <a href="#main" data-en="Back to top">Наверх</a>
       <a href="#pricing" data-en="Pricing">Тарифы</a>
       <a href="#contact" data-en="Install QueviFlow">Установите QueviFlow</a>
+      {support_link}
       {offer_link}
       {privacy_link}
     </nav>
