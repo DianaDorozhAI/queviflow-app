@@ -87,6 +87,10 @@ jobs:
         run: |
           set -euo pipefail
           current="$(node -p "require('./package.json').version")"
+          if [[ "$GITHUB_REPOSITORY" == "DianaDorozhAI/queviflow-app" && ( -z "$GITHUB_APP_CLIENT_ID" || -z "$LICENSE_PUBLIC_KEY" ) ]]; then
+            echo "::error::Official builds require GitHub sign-in and Plus license verification settings."
+            exit 1
+          fi
           metadata=()
           if [[ -n "$GITHUB_APP_CLIENT_ID" ]]; then
             [[ "$GITHUB_APP_CLIENT_ID" =~ ^[a-zA-Z0-9]+$ ]]

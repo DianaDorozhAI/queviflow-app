@@ -7,6 +7,7 @@ import { LangSwitcher, useLang, useT } from "../lib/i18n";
 import { qk } from "../lib/queryKeys";
 import { Button } from "./ui/Button";
 import { WorkspaceBrand } from "./WorkspaceBrand";
+import { DesktopUpdates } from "./DesktopUpdates";
 
 const pages = [
   ["/board", "nav.board"],
@@ -91,6 +92,7 @@ export function WorkspaceHeader({ action }: { action?: ReactNode }) {
       </nav>
       <div className="flex items-center gap-2">
         {action}
+        {import.meta.env.MODE === "desktop" && <DesktopUpdates />}
         <LangSwitcher />
         {member && <span className="hidden max-w-[9rem] truncate text-xs text-gray-500 xl:inline" title={member.display_name}>{member.display_name}</span>}
         <Button type="button" size="sm" variant="ghost" onClick={() => { logout(); navigate("/auth"); }}>

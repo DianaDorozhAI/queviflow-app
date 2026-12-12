@@ -43,7 +43,7 @@ async function open(callback) {
     page.on("console", message => {
       if (message.type() === "error") console.error("Renderer console:", message.text());
     });
-    await callback(page);
+    await callback(page, desktop);
   } finally {
     await desktop.close();
   }
@@ -81,7 +81,7 @@ async function create() {
 }
 
 async function verify() {
-  await open(async page => {
+  await open(async (page, desktop) => {
     await page.waitForURL("**/board");
     await page.getByText(taskTitle, { exact: true }).first().waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem("queflow_lang")), "ru");
@@ -104,12 +104,87 @@ async function verify() {
       const plan = await request(page, "/github/connection");
       assert.equal(plan.licensed, false);
       assert.equal(plan.login, null);
+      const deviceStatus = await page.evaluate(async () => {
+        const response = await fetch("/api/github/device", {
+          method: "POST", headers: { "X-Auth-Token": localStorage.getItem("queflow_token") },
+        });
+        return response.status;
+      });
+      assert.equal(deviceStatus, 402);
       await page.goto("queflow://app/context");
       await page.waitForURL("**/context");
       await page.getByText(filename, { exact: true }).waitFor();
       console.log("Verified project context, document upload and download, and GitHub plan state.");
+      await verifyUpdates(page, desktop);
     }
   });
+}
+
+async function verifyUpdates(page, desktop) {
+  // Keep the installed version and normal API intact. Simulate a future release
+  // and intercept the OS browser handoff so CI never downloads an installer.
+  const expected = await desktop.evaluate(({ app, shell }) => {
+    const parts = app.getVersion().split(".");
+    const version = [parts[0], parts[1], Number.parseInt(parts[2], 10) + 1].join(".");
+    const target = process.platform === "win32" ? "win-x64.exe" : "mac-" + process.arch + ".dmg";
+    const name = "QueviFlow-" + version + "-" + target;
+    const repo = "DianaDorozhAI/queviflow-app";
+    const download = "https://github.com/" + repo + "/releases/download/v" + version + "/" + name;
+    const original = global.fetch;
+    global.updateChecks = 0;
+    global.fetch = async (url, options) => {
+      if (url !== "https://api.github.com/repos/" + repo + "/releases/latest") return original(url, options);
+      global.updateChecks++;
+      if (global.testOffline) throw new Error("Offline");
+      return Response.json({
+        draft: false, prerelease: false, tag_name: "v" + version,
+        body: "## Русский\nУлучшили поиск задач по номеру и названию.\n## English\nImproved task search.",
+        assets: [{ name, state: "uploaded", browser_download_url: download }],
+      });
+    };
+    global.downloadRequest = new Promise(resolve => {
+      shell.openExternal = async url => resolve(url);
+    });
+    return download;
+  });
+  await page.reload();
+  const later = page.getByRole("button", { name: "Напомнить завтра" });
+  await later.waitFor();
+  if (process.env.QUEFLOW_SMOKE_SCREENSHOTS) await page.screenshot({ path: path.join(profile, "update.png") });
+  await later.click();
+  await page.reload();
+  const updates = page.getByRole("button", { name: /^Обновления ·/ });
+  await updates.waitFor();
+  assert.equal(await later.count(), 0);
+  await updates.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText(/Улучшили поиск задач/).waitFor();
+  assert.equal(await dialog.getByText(/Improved task search/).count(), 0);
+  if (process.env.QUEFLOW_SMOKE_SCREENSHOTS) await page.screenshot({ path: path.join(profile, "details.png") });
+  await dialog.getByRole("link", { name: /^Скачать / }).click();
+  assert.equal(await desktop.evaluate(() => Promise.race([
+    global.downloadRequest, new Promise(resolve => setTimeout(() => resolve(null), 3000)),
+  ])), expected);
+  await updates.click();
+  await dialog.getByRole("checkbox").uncheck();
+  await page.keyboard.press("Escape");
+  const checks = await desktop.evaluate(() => global.updateChecks);
+  await desktop.evaluate(() => { global.testOffline = true; });
+  await page.reload();
+  await page.getByText(taskTitle, { exact: true }).first().waitFor();
+  assert.equal(await desktop.evaluate(() => global.updateChecks), checks);
+  await page.getByRole("button", { name: "Обновления", exact: true }).click();
+  await dialog.getByText(/связаться с\sGitHub/).waitFor();
+  assert.equal(await desktop.evaluate(() => global.updateChecks), checks + 1);
+  await desktop.evaluate(() => { global.testOffline = false; });
+  await dialog.getByRole("button", { name: "Проверить обновления" }).click();
+  await dialog.getByText(/Улучшили поиск задач/).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "EN", exact: true }).click();
+  await page.getByRole("button", { name: /^Updates ·/ }).click();
+  await dialog.getByText("Improved task search.").waitFor();
+  assert.equal(await dialog.getByText(/Улучшили поиск задач/).count(), 0);
+  console.log("Verified simulated desktop notification, snooze, release notes, download link, opt-out and offline retry.");
 }
 
 async function main() {

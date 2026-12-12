@@ -6,7 +6,11 @@
 
 1. Download the installer from [GitHub Releases](https://github.com/DianaDorozhAI/queviflow-app/releases/latest).
 2. On Windows x64, run the `.exe`. Open **QueviFlow** from the Start menu or the desktop shortcut. On macOS 13 or later, choose the `.dmg` for Apple Silicon (arm64) or Intel (x64), open it, and drag **QueviFlow** to **Applications**.
-3. Open QueviFlow and select **Create workspace**. The installer contains the desktop UI, API and SQLite. You can use tasks and CRM offline. Cloud models require an internet connection and your own API key. To connect an OpenAI API key, start at step 3 under [Connect a model](#connect-a-model). Use the server installation for external REST or MCP clients.
+3. Open QueviFlow and select **Create workspace**. The installer contains the desktop UI, API and SQLite. You can work on tasks offline. Cloud models require an internet connection and your own API key. To connect an OpenAI API key, start at step 3 under [Connect a model](#connect-a-model). Use the server installation for external REST or MCP clients.
+
+From version 0.5.2, select the down arrow beside the language switcher to open **Updates**, read release notes and download the installer for your computer. On earlier versions, download the update manually from GitHub Releases.
+
+At startup QueviFlow requests the latest stable release from GitHub. The request contains no project data, email address or installation ID. GitHub sees the network address of the request. You can disable automatic checks in **Updates** or postpone a reminder for 24 hours.
 
 To update, quit QueviFlow and install the new version over the existing one. The workspace database, attachments, login session and interface preferences are in the system user profile. QueviFlow uses `%APPDATA%\queflow-desktop` on Windows, including when the app is installed on another drive. On macOS, look for the app's profile under `~/Library/Application Support`. For a backup, quit the app and copy the whole folder.
 
