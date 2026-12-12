@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { taskGitHub } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { gitHubCopy } from "../lib/gitHubCopy";
 import { LangSwitcher, useLang, useT } from "../lib/i18n";
 import { qk } from "../lib/queryKeys";
 import { Button } from "./ui/Button";
@@ -39,17 +40,25 @@ function WorkspacePlan({ memberId }: { memberId: string }) {
   const endDate = plan.expires_at ? new Intl.DateTimeFormat(ru ? "ru-RU" : "en-GB", {
     day: "numeric", month: "long", year: "numeric",
   }).format(new Date(plan.expires_at)) : null;
-  const planName = plan.licensed ? "QueviFlow Plus" : "QueviFlow Free";
+  const unavailable = gitHubCopy[lang].errors.github_license_status_unavailable;
+  const planName = plan.verification_pending ? (ru ? "Проверка Plus" : "Plus verification")
+    : plan.licensed ? "QueviFlow Plus" : "QueviFlow Free";
 
   return (
     <details className="flex shrink-0 items-center text-sm">
       <summary aria-label={ru ? `Тариф ${planName}` : `${planName} plan`} className={`inline-flex h-6 cursor-pointer items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold leading-none focus-visible:outline focus-visible:outline-2 ${plan.licensed ? "border border-[var(--qf-ink)] bg-white text-gray-900" : "bg-gray-100 text-gray-800"}`}>
-        {plan.licensed ? "Plus" : "Free"}
+        {plan.verification_pending ? "Plus ···" : plan.licensed ? "Plus" : "Free"}
       </summary>
       <div className="absolute left-0 top-full z-[65] mt-2 w-72 max-w-[85vw] space-y-3 rounded-xl border border-gray-200 bg-white p-4 text-gray-900 shadow-lg">
         <p className="font-semibold">{planName}</p>
         {endDate && <p>{ru ? "Оплачен до\u00a0" : "Paid until "}{endDate}</p>}
-        {!plan.licensed && <a className="font-medium underline" href="https://queviflow.ru/#pricing" target="_blank" rel="noreferrer">{ru ? "Посмотреть тарифы" : "See pricing"}</a>}
+        {plan.verification_pending && <>
+          <p role="status">{unavailable}</p>
+          <Button size="sm" type="button" loading={status.isFetching} onClick={() => void status.refetch()}>
+            {ru ? "Повторить проверку" : "Retry verification"}
+          </Button>
+        </>}
+        {!plan.licensed && !plan.verification_pending && <a className="font-medium underline" href="https://queviflow.ru/#pricing" target="_blank" rel="noreferrer">{ru ? "Посмотреть тарифы" : "See pricing"}</a>}
         <a className="block text-xs underline" href="https://queviflow.ru/#international-payment" target="_blank" rel="noreferrer">
           {ru ? "Оплата из-за рубежа" : "International payments"}
         </a>
@@ -65,7 +74,10 @@ function WorkspacePlan({ memberId }: { memberId: string }) {
             <label className="block text-xs font-medium">{ru ? "Код лицензии" : "License code"}
               <input className="mt-1 w-full rounded-md border border-gray-300 p-2" type="text" maxLength={4000} autoComplete="off" required value={code} onChange={(event) => setCode(event.target.value)} />
             </label>
-            {activation.isError && <p role="alert" className="text-xs text-red-700">{ru ? "Не\u00a0удалось активировать. Проверьте почту и\u00a0код лицензии." : "Activation failed. Check the email and license code."}</p>}
+            {activation.isError && <p role="alert" className="text-xs text-red-700">
+              {activation.error.message === "github_license_status_unavailable" ? unavailable :
+                ru ? "Не удалось активировать. Проверьте почту и код лицензии." : "Activation failed. Check the email and license code."}
+            </p>}
             <Button type="submit" size="sm" loading={activation.isPending}>{ru ? "Активировать Plus" : "Activate Plus"}</Button>
           </form>
         </details>

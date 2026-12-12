@@ -1,0 +1,23 @@
+# Set QUEVIFLOW_PILOT_PASSWORD_HASH to a bcrypt hash before loading this file.
+pay.queviflow.ru {
+	encode zstd gzip
+	@robokassaCallback {
+		method POST
+		path /robokassa/result /licenses/status
+	}
+	handle @robokassaCallback {
+		reverse_proxy 127.0.0.1:8493
+	}
+	handle {
+		basicauth {
+			pilot {$QUEVIFLOW_PILOT_PASSWORD_HASH}
+		}
+		reverse_proxy 127.0.0.1:8493 {
+			header_up -Authorization
+		}
+	}
+}
+
+www.queviflow.ru {
+	redir https://queviflow.ru{uri} 308
+}

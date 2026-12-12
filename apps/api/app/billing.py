@@ -12,6 +12,8 @@ from base64 import b64decode, urlsafe_b64encode
 from calendar import monthrange
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from hashlib import sha256
 from html import escape
 from pathlib import Path
 from secrets import token_urlsafe
@@ -22,19 +24,25 @@ from uuid import UUID
 import httpx
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
-from pydantic import EmailStr
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from pydantic import BaseModel, EmailStr, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from app.robokassa import ORIGIN as ROBOKASSA_ORIGIN, PAYMENT_URL as ROBOKASSA_PAYMENT_URL, Robokassa
 from app.services.github_license import Claims
 
 Period = Literal["month", "year"]
 Language = Literal["ru", "en"]
 PERIODS = {"month": ("490.00", 1), "year": ("4900.00", 12)}
 OFFER = "https://queviflow.ru/offer.html"
+INTERNATIONAL_PAYMENT = "https://queviflow.ru/#international-payment"
 ORDER_ID = re.compile(r"[A-Za-z0-9_-]{43}", re.ASCII)
 TEAM_ID_PATTERN = "[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}"
+
+
+class LicenseStatusRequest(BaseModel):
+    status_id: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
 def _b64(value: bytes) -> str:
@@ -71,7 +79,8 @@ def _gateway_url(location: str) -> bool:
     )
 
 
-def _page(language: Language, body: str, status: int = 200) -> HTMLResponse:
+def _page(language: Language, body: str, status: int = 200, *, robokassa_form: bool = False) -> HTMLResponse:
+    form_action = f"'self' {ROBOKASSA_ORIGIN}" if robokassa_form else "'self'"
     return HTMLResponse(
         f'<!doctype html><html lang="{language}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -94,7 +103,7 @@ def _page(language: Language, body: str, status: int = 200) -> HTMLResponse:
             "X-Content-Type-Options": "nosniff",
             "X-Robots-Tag": "noindex, nofollow",
             "Content-Security-Policy": (
-                "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
+                f"default-src 'none'; style-src 'unsafe-inline'; form-action {form_action}; "
                 "base-uri 'none'; frame-ancestors 'none'"
             ),
         },
@@ -105,10 +114,11 @@ def create_app(
     *,
     origin: str,
     database: Path,
-    shop_id: str,
-    secret_key: str,
     signer: Ed25519PrivateKey,
     test: bool,
+    shop_id: str = "",
+    secret_key: str = "",
+    robokassa: Robokassa | None = None,
     gateway_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     parsed = urlsplit(origin)
@@ -118,10 +128,13 @@ def create_app(
         test and parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1"}
     ):
         raise ValueError("Public checkout requires HTTPS")
-    if not shop_id.isascii() or not shop_id.isdecimal():
-        raise ValueError("Configure the YooKassa ShopID")
-    if not secret_key.startswith("test_" if test else "live_"):
-        raise ValueError("The YooKassa key must match the checkout mode")
+    if robokassa is None:
+        if not shop_id.isascii() or not shop_id.isdecimal():
+            raise ValueError("Configure the YooKassa ShopID")
+        if not secret_key.startswith("test_" if test else "live_"):
+            raise ValueError("The YooKassa key must match the checkout mode")
+    else:
+        shop_id = f"robokassa:{robokassa.merchant}"
 
     _database(database, """
         CREATE TABLE IF NOT EXISTS plus_orders (
@@ -131,8 +144,38 @@ def create_app(
             payment_id TEXT UNIQUE, confirmation_url TEXT, paid_at TEXT
         )
     """)
+    if robokassa is not None:
+        _database(database, """
+            CREATE TABLE IF NOT EXISTS robokassa_invoices (
+                invoice INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL UNIQUE,
+                refunded_at TEXT, refund_reference TEXT UNIQUE
+            )
+        """)
+        _database(database, """
+            CREATE TABLE IF NOT EXISTS robokassa_licenses (
+                status_id TEXT PRIMARY KEY, order_id TEXT NOT NULL UNIQUE
+            )
+        """)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[parsed.hostname])
+
+    @app.post("/licenses/status")
+    def license_status(body: LicenseStatusRequest):
+        if robokassa is None:
+            raise HTTPException(503)
+        purchase = _database(
+            database,
+            """SELECT o.paid_at, o.period FROM robokassa_licenses l
+               JOIN plus_orders o ON o.id = l.order_id
+               JOIN robokassa_invoices i ON i.order_id = o.id
+               WHERE l.status_id = ? AND o.shop_id = ? AND o.test = ?
+               AND o.paid_at IS NOT NULL AND i.refunded_at IS NULL""",
+            body.status_id, shop_id, int(test),
+        )
+        active = purchase is not None and _plus_expiry(
+            datetime.fromisoformat(purchase["paid_at"]), PERIODS[purchase["period"]][1],
+        ) > datetime.now(UTC)
+        return JSONResponse({"active": active}, headers={"Cache-Control": "no-store"})
 
     async def gateway(method: str, endpoint: str, **kwargs: object) -> dict:
         try:
@@ -195,17 +238,23 @@ def create_app(
         email_label = "Email for activation" if en else "Почта для&nbsp;активации"
         terms_label = "Terms and seller details (RU)" if en else "Оферта и&nbsp;реквизиты"
         privacy_label = "Privacy policy (RU)" if en else "Политика конфиденциальности"
-        action_label = "Continue to YooKassa" if en else "Перейти к&nbsp;оплате в&nbsp;ЮKassa"
+        action_label = "Continue to payment" if en else "Перейти к&nbsp;оплате"
         card_notice = (
             "Payments are in RUB. YooKassa accepts cards issued in Russia and some cards "
             "issued abroad."
             if en else "Оплата в&nbsp;рублях. ЮKassa принимает российские карты и&nbsp;некоторые "
             "карты, выпущенные за&nbsp;рубежом."
         )
+        if robokassa is not None:
+            card_notice = (
+                "Foreign card availability depends on the country of issue."
+                if en else "Доступность оплаты иностранной картой зависит от&nbsp;страны её&nbsp;выпуска."
+            )
+        foreign = "International payments" if en else "Оплата из-за рубежа"
         notice = ("<p>Test payment</p>" if en else "<p>Тестовая оплата</p>") if test else ""
         return _page(lang, (
             f'{notice}<p><strong>{price}</strong> · {duration}</p><p>{instruction}</p>'
-            f'<p>{card_notice}</p>'
+            f'<p>{card_notice} <a href="{INTERNATIONAL_PAYMENT}">{foreign}</a></p>'
             '<form method="post" action="/orders">'
             f'<input type="hidden" name="order_id" value="{token_urlsafe(32)}">'
             f'<input type="hidden" name="period" value="{period}">'
@@ -246,6 +295,13 @@ def create_app(
         ):
             raise HTTPException(409, "The existing order has different details")
         order_path = f"/orders/{order_id}"
+        if robokassa is not None:
+            await run_in_threadpool(
+                _database, database,
+                "INSERT INTO robokassa_invoices (order_id) VALUES (?) ON CONFLICT(order_id) DO NOTHING",
+                order_id,
+            )
+            return RedirectResponse(order_path, status_code=303)
         if order["payment_id"]:
             return RedirectResponse(order_path, status_code=303)
         if now - datetime.fromisoformat(order["created_at"]) >= timedelta(hours=23):
@@ -278,6 +334,34 @@ def create_app(
             raise HTTPException(409, "This order requires payment reconciliation")
         return RedirectResponse(order_path, status_code=303)
 
+    @app.post("/robokassa/result", response_class=PlainTextResponse)
+    async def robokassa_result(
+        invoice: Annotated[str, Form(alias="InvId", max_length=19)],
+        amount: Annotated[str, Form(alias="OutSum", max_length=17)],
+        signature: Annotated[str, Form(alias="SignatureValue", max_length=64)],
+    ):
+        if robokassa is None:
+            raise HTTPException(404)
+        if not robokassa.verify_result(invoice, amount, signature):
+            raise HTTPException(403)
+        target = await run_in_threadpool(
+            _database, database,
+            """SELECT o.id, o.amount FROM plus_orders o JOIN robokassa_invoices i ON i.order_id = o.id
+               WHERE i.invoice = ? AND o.shop_id = ? AND o.test = ?""",
+            int(invoice), shop_id, int(test),
+        )
+        if target is None:
+            raise HTTPException(404)
+        if Decimal(amount) != Decimal(target["amount"]):
+            raise HTTPException(409, "The payment amount does not match the order")
+        await run_in_threadpool(
+            _database, database,
+            """UPDATE plus_orders SET paid_at = COALESCE(paid_at, ?), payment_id = ?
+               WHERE id = ?""",
+            datetime.now(UTC).isoformat(), f"{shop_id}:{invoice}", target["id"],
+        )
+        return f"OK{invoice}"
+
     @app.get("/orders/{order_id}", response_class=HTMLResponse)
     async def order_status(order_id: str):
         order = await read_order(order_id)
@@ -286,6 +370,34 @@ def create_app(
         support = "Seller contact details" if en else "Контакты продавца"
         footer = f'<p><a href="{OFFER}#seller">{support}</a></p>'
         paid_at = order["paid_at"]
+        if robokassa is not None:
+            invoice = await run_in_threadpool(
+                _database, database,
+                "SELECT invoice, refunded_at FROM robokassa_invoices WHERE order_id = ?", order_id,
+            )
+            if invoice is None:
+                raise HTTPException(409, "The order has no invoice")
+            if invoice["refunded_at"]:
+                message = "The payment was refunded." if en else "Деньги по&nbsp;заказу возвращены."
+                return _page(lang, f"<p>{message}</p>{footer}")
+            if not paid_at:
+                fields = robokassa.payment_fields(
+                    invoice=str(invoice["invoice"]), amount=order["amount"], email=order["email"],
+                    period=order["period"], language=lang,
+                    return_url=f"{origin}/orders/{order_id}", test=test,
+                )
+                inputs = "".join(
+                    f'<input type="hidden" name="{name}" value="{escape(value)}">'
+                    for name, value in fields.items()
+                )
+                message = "Awaiting payment confirmation." if en else "Ожидаем подтверждения оплаты."
+                pay = "Pay with Robokassa" if en else "Оплатить через Робокассу"
+                refresh = "Check payment status" if en else "Проверить статус оплаты"
+                return _page(lang, (
+                    f'<p>{message}</p><form method="post" action="{ROBOKASSA_PAYMENT_URL}">'
+                    f'{inputs}<button type="submit">{pay}</button></form>'
+                    f'<p><a href="/orders/{order_id}">{refresh}</a></p>{footer}'
+                ), robokassa_form=True)
         if not paid_at:
             if not order["payment_id"]:
                 raise HTTPException(409, "The order has no confirmed payment reference")
@@ -331,10 +443,19 @@ def create_app(
             paid_at = order["paid_at"]
 
         expires = _plus_expiry(datetime.fromisoformat(paid_at), PERIODS[order["period"]][1])
+        status_id = None
+        if robokassa is not None:
+            status_id = sha256(("queviflow-license-v2:" + order_id).encode("ascii")).hexdigest()
+            await run_in_threadpool(
+                _database, database,
+                "INSERT INTO robokassa_licenses (status_id, order_id) VALUES (?, ?) ON CONFLICT(order_id) DO NOTHING",
+                status_id, order_id,
+            )
         payload = Claims(
-            plan="queflow-github", workspace_id=order["workspace"],
+            plan="queviflow-plus-v2" if status_id else "queflow-github",
+            status_id=status_id, workspace_id=order["workspace"],
             email=order["email"], expires_at=expires,
-        ).model_dump_json().encode("utf-8")
+        ).model_dump_json(exclude_none=True).encode("utf-8")
         code = f"{_b64(payload)}.{_b64(signer.sign(payload))}"
         message = (
             "Payment confirmed. Open the plan menu in QueviFlow, choose Activate a license, "
@@ -342,14 +463,20 @@ def create_app(
             if en else "Оплата подтверждена. В&nbsp;меню тарифа QueviFlow выберите "
             "«Активировать лицензию» и&nbsp;введите почту из&nbsp;заказа и&nbsp;код."
         )
+        if status_id:
+            message += (
+                " Use the latest QueviFlow version. License checks require an internet connection."
+                if en else " Обновите QueviFlow до&nbsp;последней версии. Для&nbsp;проверки лицензии нужен интернет."
+            )
         label = "License code" if en else "Код лицензии"
         keep = "Save this page to access the code again." if en else (
             "Сохраните ссылку на&nbsp;эту страницу, чтобы снова открыть код."
         )
         reference = "Payment reference" if en else "Номер платежа"
+        reference_value = str(invoice["invoice"]) if robokassa is not None else order["payment_id"]
         return _page(lang, (
             f'<p>{message}</p><label>{label}<textarea readonly>{escape(code)}</textarea></label>'
-            f'<p>{keep}</p><p>{reference} <code>{escape(order["payment_id"])}</code></p>{footer}'
+            f'<p>{keep}</p><p>{reference} <code>{escape(reference_value)}</code></p>{footer}'
         ))
 
     return app
@@ -361,11 +488,23 @@ def from_env() -> FastAPI:
         raise ValueError("Billing mode must be test or live")
     raw = os.environ["QUEVIFLOW_BILLING_SIGNING_KEY"]
     key = b64decode(raw + "=" * (-len(raw) % 4), altchars=b"-_", validate=True)
+    provider = os.getenv("QUEVIFLOW_BILLING_PROVIDER", "yookassa")
+    if provider not in {"yookassa", "robokassa"}:
+        raise ValueError("Unknown QueviFlow billing provider")
+    robokassa = None
+    if provider == "robokassa":
+        password_prefix = "QUEVIFLOW_ROBOKASSA_TEST" if mode == "test" else "QUEVIFLOW_ROBOKASSA"
+        robokassa = Robokassa(
+            merchant=os.environ["QUEVIFLOW_ROBOKASSA_MERCHANT"],
+            password1=os.environ[f"{password_prefix}_PASSWORD1"],
+            password2=os.environ[f"{password_prefix}_PASSWORD2"],
+        )
     return create_app(
         origin=os.environ["QUEVIFLOW_BILLING_ORIGIN"],
         database=Path(os.environ["QUEVIFLOW_BILLING_DATABASE"]),
-        shop_id=os.environ["QUEVIFLOW_BILLING_SHOP_ID"],
-        secret_key=os.environ["QUEVIFLOW_BILLING_SECRET_KEY"],
+        shop_id=os.getenv("QUEVIFLOW_BILLING_SHOP_ID", ""),
+        secret_key=os.getenv("QUEVIFLOW_BILLING_SECRET_KEY", ""),
+        robokassa=robokassa,
         signer=Ed25519PrivateKey.from_private_bytes(key),
         test=mode == "test",
     )

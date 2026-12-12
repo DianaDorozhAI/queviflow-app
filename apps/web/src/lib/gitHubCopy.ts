@@ -24,6 +24,7 @@ export const gitHubCopy = {
       queue: { queued: "В очереди", running: "Проверяем", failed: "Проверка недоступна", done: "Готово" },
     },
     errors: {
+      github_license_status_unavailable: "Не удалось проверить Plus. Проверьте подключение и повторите попытку.",
       github_reconnect: "Подключите GitHub заново.",
       github_permission: "У аккаунта или приложения QueviFlow нет нужных прав в этом репозитории.",
       github_not_found: "Репозиторий или ветка недоступны в GitHub.",
@@ -59,6 +60,7 @@ export const gitHubCopy = {
       queue: { queued: "Queued", running: "Checking", failed: "Review unavailable", done: "Done" },
     },
     errors: {
+      github_license_status_unavailable: "Could not verify Plus. Check your connection and try again.",
       github_reconnect: "Reconnect your GitHub account.",
       github_permission: "Your account or the QueviFlow app lacks the required repository permissions.",
       github_not_found: "That repository or branch is unavailable in GitHub.",

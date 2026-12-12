@@ -94,12 +94,18 @@ async def connection_status(current: Current, session: Session):
     _check_human(current)
     workspace = await session.get(Workspace, current.workspace_id)
     claims = github_license.verify(workspace.github_license, workspace.id)
-    connection = await session.get(GitHubConnection, current.id) if claims else None
+    pending = False
+    try:
+        licensed = await github_license.confirmed(claims)
+    except github_license.StatusUnavailable:
+        licensed, pending = False, True
+    connection = await session.get(GitHubConnection, current.id) if licensed else None
     enabled = github.configured()
     login = connection.login if enabled and _live(connection) else None
     return {
-        "enabled": enabled, "login": login, "licensed": claims is not None, "team_id": workspace.id,
-        "expires_at": claims.expires_at if claims else None,
+        "enabled": enabled, "login": login, "licensed": licensed, "team_id": workspace.id,
+        "verification_pending": pending,
+        "expires_at": claims.expires_at if licensed else None,
     }
 
 
@@ -109,9 +115,11 @@ async def activate_license(body: LicenseIn, current: Current, session: Session):
     claims = github_license.verify(body.code, current.workspace_id)
     if claims is None or claims.email.casefold() != body.email.casefold():
         raise HTTPException(422, "github_license_invalid")
+    if not await github_license.confirmed(claims, refresh=True):
+        raise HTTPException(422, "github_license_invalid")
     workspace = await session.get(Workspace, current.workspace_id, with_for_update=True)
     previous = github_license.verify(workspace.github_license, workspace.id)
-    if previous is None or claims.expires_at > previous.expires_at:
+    if previous is None or claims.expires_at > previous.expires_at or not await github_license.confirmed(previous):
         workspace.github_license = body.code
         await session.flush()
     return await connection_status(current, session)
