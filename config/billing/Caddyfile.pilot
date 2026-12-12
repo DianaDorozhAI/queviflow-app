@@ -3,7 +3,7 @@ pay.queviflow.ru {
 	encode zstd gzip
 	@robokassaCallback {
 		method POST
-		path /robokassa/result
+		path /robokassa/result /licenses/status
 	}
 	handle @robokassaCallback {
 		reverse_proxy 127.0.0.1:8493

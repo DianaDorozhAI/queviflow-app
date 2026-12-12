@@ -16,6 +16,7 @@ from app.billing import create_app
 from app.billing_refund import record_full_refund
 from app.config import settings
 from app.robokassa import Robokassa
+from app.services import github_license
 
 ORIGIN = "https://pay.queviflow.ru"
 EMAIL = "buyer@example.com"
@@ -154,7 +155,18 @@ async def test_robokassa_checkout_uses_signed_notification_and_hides_refunded_li
         origin=ORIGIN, database=database, signer=signer, test=False,
         robokassa=Robokassa("queviflow-test", "example-outgoing-secret", "example-incoming-secret"),
     )
+    clock = [1000.0]
+    monkeypatch.setattr(github_license, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(github_license, "_cache", {})
+    async def route_status(transport, request):
+        assert str(request.url) == github_license.STATUS_URL
+        assert request.method == "POST"
+        assert set(json.loads(request.content)) == {"status_id"}
+        return await httpx.ASGITransport(app=billing).handle_async_request(request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", route_status)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=billing), base_url=ORIGIN) as checkout:
+        assert not await github_license._lookup("0" * 64)
         start = (await checkout.get("/buy?period=year&lang=en")).raise_for_status()
         order_id = re.search(r'name="order_id" value="([^"]+)"', start.text)[1]
         fields = {
@@ -209,6 +221,17 @@ async def test_robokassa_checkout_uses_signed_notification_and_hides_refunded_li
         assert code in (await checkout.get(location)).text
         activation = await client.post("/github/license", headers=owner, json={"code": code, "email": EMAIL})
         assert activation.raise_for_status().json()["licensed"]
+        async def unavailable(transport, request):
+            raise httpx.ConnectError("offline")
+
+        clock[0] += 61
+        monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", unavailable)
+        offline = (await client.get("/github/connection", headers=owner)).raise_for_status().json()
+        assert offline["verification_pending"] and not offline["licensed"]
+        assert (await client.post("/github/device", headers=owner)).status_code == 503
+        assert (await client.get("/tasks", headers=owner)).status_code == 200
+        monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", route_status)
+        assert (await client.get("/github/connection", headers=owner)).json()["licensed"]
 
         refund_id = uuid4()
         refund = {"requestId": str(refund_id), "amount": 4900, "label": "processing"}
@@ -222,3 +245,10 @@ async def test_robokassa_checkout_uses_signed_notification_and_hides_refunded_li
         refunded = (await checkout.get(location)).raise_for_status()
         assert "The payment was refunded." in refunded.text
         assert "License code" not in refunded.text
+        clock[0] += 61
+        status = (await client.get("/github/connection", headers=owner)).raise_for_status().json()
+        assert not status["licensed"] and not status["verification_pending"]
+        assert status["expires_at"] is None
+        assert (await client.post("/github/device", headers=owner)).status_code == 402
+        replay = await client.post("/github/license", headers=owner, json={"code": code, "email": EMAIL})
+        assert replay.status_code == 422

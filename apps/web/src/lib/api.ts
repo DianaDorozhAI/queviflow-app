@@ -464,6 +464,7 @@ export interface GitHubPlanStatus {
   enabled: boolean;
   login: string | null;
   licensed: boolean;
+  verification_pending?: boolean;
   team_id: string;
   expires_at: string | null;
 }

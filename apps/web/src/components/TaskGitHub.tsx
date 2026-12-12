@@ -88,6 +88,18 @@ export function TaskGitHub({ taskId, productId, onOpenTask }: {
     </div>
   );
 
+  if (connection.data?.verification_pending) {
+    return (
+      <section id="task-github" aria-labelledby={titleId} className="space-y-3 rounded-xl border border-gray-200 bg-white p-3.5">
+        <h3 id={titleId} className="text-sm font-semibold text-gray-900">GitHub</h3>
+        <p role="status" className="text-sm text-gray-600">{copy.errors.github_license_status_unavailable}</p>
+        <Button type="button" size="sm" loading={connection.isFetching} onClick={() => void connection.refetch()}>
+          {lang === "ru" ? "Повторить проверку" : "Retry verification"}
+        </Button>
+      </section>
+    );
+  }
+
   return (
     <section id="task-github" aria-labelledby={titleId} className="space-y-3 rounded-xl border border-gray-200 bg-white p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">

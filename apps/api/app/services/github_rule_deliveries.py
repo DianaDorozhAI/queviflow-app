@@ -57,7 +57,15 @@ async def process_next(factory: async_sessionmaker[AsyncSession]) -> bool:
         scope = settings.github_webhook_repository
         if task.is_deleted or job.attempts >= MAX_ATTEMPTS or (
             scope and scope.lower() != branch.repository.lower()
-        ) or not await github_license.active(session, task.workspace_id):
+        ):
+            job.state = "failed"
+            return True
+        try:
+            licensed = await github_license.active(session, task.workspace_id)
+        except github_license.StatusUnavailable:
+            job.next_run_at = now + timedelta(minutes=1)
+            return True
+        if not licensed:
             job.state = "failed"
             return True
         job.state = "running"

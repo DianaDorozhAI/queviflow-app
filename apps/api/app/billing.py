@@ -13,6 +13,7 @@ from calendar import monthrange
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from hashlib import sha256
 from html import escape
 from pathlib import Path
 from secrets import token_urlsafe
@@ -23,8 +24,8 @@ from uuid import UUID
 import httpx
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
-from pydantic import EmailStr
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from pydantic import BaseModel, EmailStr, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -38,6 +39,10 @@ OFFER = "https://queviflow.ru/offer.html"
 INTERNATIONAL_PAYMENT = "https://queviflow.ru/#international-payment"
 ORDER_ID = re.compile(r"[A-Za-z0-9_-]{43}", re.ASCII)
 TEAM_ID_PATTERN = "[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}"
+
+
+class LicenseStatusRequest(BaseModel):
+    status_id: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
 def _b64(value: bytes) -> str:
@@ -146,8 +151,31 @@ def create_app(
                 refunded_at TEXT, refund_reference TEXT UNIQUE
             )
         """)
+        _database(database, """
+            CREATE TABLE IF NOT EXISTS robokassa_licenses (
+                status_id TEXT PRIMARY KEY, order_id TEXT NOT NULL UNIQUE
+            )
+        """)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[parsed.hostname])
+
+    @app.post("/licenses/status")
+    def license_status(body: LicenseStatusRequest):
+        if robokassa is None:
+            raise HTTPException(503)
+        purchase = _database(
+            database,
+            """SELECT o.paid_at, o.period FROM robokassa_licenses l
+               JOIN plus_orders o ON o.id = l.order_id
+               JOIN robokassa_invoices i ON i.order_id = o.id
+               WHERE l.status_id = ? AND o.shop_id = ? AND o.test = ?
+               AND o.paid_at IS NOT NULL AND i.refunded_at IS NULL""",
+            body.status_id, shop_id, int(test),
+        )
+        active = purchase is not None and _plus_expiry(
+            datetime.fromisoformat(purchase["paid_at"]), PERIODS[purchase["period"]][1],
+        ) > datetime.now(UTC)
+        return JSONResponse({"active": active}, headers={"Cache-Control": "no-store"})
 
     async def gateway(method: str, endpoint: str, **kwargs: object) -> dict:
         try:
@@ -415,10 +443,19 @@ def create_app(
             paid_at = order["paid_at"]
 
         expires = _plus_expiry(datetime.fromisoformat(paid_at), PERIODS[order["period"]][1])
+        status_id = None
+        if robokassa is not None:
+            status_id = sha256(("queviflow-license-v2:" + order_id).encode("ascii")).hexdigest()
+            await run_in_threadpool(
+                _database, database,
+                "INSERT INTO robokassa_licenses (status_id, order_id) VALUES (?, ?) ON CONFLICT(order_id) DO NOTHING",
+                status_id, order_id,
+            )
         payload = Claims(
-            plan="queflow-github", workspace_id=order["workspace"],
+            plan="queviflow-plus-v2" if status_id else "queflow-github",
+            status_id=status_id, workspace_id=order["workspace"],
             email=order["email"], expires_at=expires,
-        ).model_dump_json().encode("utf-8")
+        ).model_dump_json(exclude_none=True).encode("utf-8")
         code = f"{_b64(payload)}.{_b64(signer.sign(payload))}"
         message = (
             "Payment confirmed. Open the plan menu in QueviFlow, choose Activate a license, "
@@ -426,6 +463,11 @@ def create_app(
             if en else "Оплата подтверждена. В&nbsp;меню тарифа QueviFlow выберите "
             "«Активировать лицензию» и&nbsp;введите почту из&nbsp;заказа и&nbsp;код."
         )
+        if status_id:
+            message += (
+                " Use the latest QueviFlow version. License checks require an internet connection."
+                if en else " Обновите QueviFlow до&nbsp;последней версии. Для&nbsp;проверки лицензии нужен интернет."
+            )
         label = "License code" if en else "Код лицензии"
         keep = "Save this page to access the code again." if en else (
             "Сохраните ссылку на&nbsp;эту страницу, чтобы снова открыть код."
