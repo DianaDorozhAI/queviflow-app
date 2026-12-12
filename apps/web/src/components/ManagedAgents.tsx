@@ -42,6 +42,7 @@ function ConnectionForm({ setup, copy }: { setup: AiSetup; copy: AiCopy }) {
       <Input id="connection-secret" label={provider === "codex" ? copy.pairing : copy.apiKey}
         value={key} type="password" autoComplete="off" required={!savedProvider} maxLength={512}
         placeholder={savedProvider ? "••••••••" : undefined} onChange={(event) => setKey(event.target.value)} />
+      {provider === "openai" && !savedProvider && <p className="text-sm text-gray-600">{copy.modelKeyHint}</p>}
       <Button type="submit" size="sm" loading={mutation.isPending} disabled={!model.trim()}>{copy.connect}</Button>
       {mutation.isError && <p role="alert" className="text-sm text-red-700">{aiError(copy, mutation.error)}</p>}
       {mutation.isSuccess && <p role="status" className="text-sm text-green-700">{copy.connected}</p>}
@@ -73,7 +74,9 @@ export function ManagedAgents() {
           <h2 id="profiles-heading" className="font-semibold text-gray-900">{copy.profiles}</h2>
           <Button type="button" variant="secondary" size="sm" disabled={!setup.connected} onClick={() => setEditing("new")}>{copy.create}</Button>
         </div>
-        {setup.profiles.length === 0 && <p className="text-sm text-gray-600">{copy.empty}</p>}
+        {setup.profiles.length === 0 && (
+          <p className="text-sm text-gray-600">{setup.connected ? copy.empty : copy.connectBeforeProfile}</p>
+        )}
         {setup.profiles.map((profile) => (
           <div className="qf-profile-row flex items-center justify-between gap-3" key={profile.id}>
             <div className="flex min-w-0 items-center gap-3">

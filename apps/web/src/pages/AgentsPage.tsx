@@ -358,6 +358,7 @@ export function AgentsPage() {
   const { logout } = useAuth();
   const navigate = useNavigate();
   const t = useT();
+  const desktop = window.location.protocol === "queflow:";
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
   // Holds the raw key for the one-time display modal.
@@ -424,7 +425,9 @@ export function AgentsPage() {
            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-semibold text-gray-900">{copy.external}</h2>
-              <p className="text-sm text-gray-500">{t("agents.subtitle")}</p>
+              <p className="text-sm text-gray-600">
+                {t(desktop ? "agents.desktopExternalHint" : "agents.subtitle")}
+              </p>
             </div>
             <Button onClick={() => setCreateModalOpen(true)} size="sm">
               {t("agents.createAgent")}
@@ -448,6 +451,7 @@ export function AgentsPage() {
           onClose={() => setPendingKey(null)}
           rawKey={pendingKey.raw_key}
           prefix={pendingKey.prefix}
+          desktop={desktop}
         />
       )}
     </div>

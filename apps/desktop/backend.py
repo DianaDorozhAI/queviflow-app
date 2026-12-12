@@ -71,6 +71,8 @@ async def serve(port: socket.socket, token: bytes) -> None:
 
 def main() -> None:
     launch = json.loads(sys.stdin.buffer.readline())
+    # Keep the same key bytes for existing profiles. Fernet requires the URL-safe alphabet.
+    encryption_key = launch["modelKey"].replace("+", "-").replace("/", "_")
     profile = Path(sys.argv[1]).resolve()
     data = profile / "workspace"
     data.mkdir(parents=True, exist_ok=True)
@@ -87,10 +89,10 @@ def main() -> None:
         "QUEFLOW_STORAGE_LOCAL_PATH": str(data / "files"),
         "QUEFLOW_PRODUCT_CONFIG": str(RESOURCES / "config" / "examples" / "example.yaml"),
         "QUEFLOW_SECRET_KEY": launch["sessionKey"],
-        "QUEFLOW_MODEL_ENCRYPTION_KEY": launch["modelKey"],
+        "QUEFLOW_MODEL_ENCRYPTION_KEY": encryption_key,
         "QUEFLOW_GITHUB_CLIENT_ID": launch.get("githubClientId") or "",
         "QUEFLOW_GITHUB_LICENSE_PUBLIC_KEY": launch.get("githubLicensePublicKey") or "",
-        "QUEFLOW_GITHUB_ENCRYPTION_KEY": launch["modelKey"],
+        "QUEFLOW_GITHUB_ENCRYPTION_KEY": encryption_key,
         "QUEFLOW_CORS_ORIGINS_RAW": "",
     })
 

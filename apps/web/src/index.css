@@ -668,6 +668,45 @@ textarea.qf-control { border-radius: 16px; }
   border-top: 1px solid var(--qf-line);
   background: var(--qf-paper);
 }
+.qf-issued-key { display: grid; gap: 12px; }
+.qf-issued-key-field {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--qf-line);
+  border-radius: 14px;
+  background: var(--qf-paper);
+}
+.qf-issued-key-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  color: var(--qf-quiet-ink);
+  font-size: .75rem;
+}
+.qf-issued-key-heading > :first-child { color: var(--qf-ink); font-size: .875rem; }
+.qf-issued-key code { font-family: var(--qf-font-code), monospace; }
+.qf-issued-key-secret {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--qf-ink);
+  font-size: .85rem;
+  line-height: 1.55;
+  user-select: all;
+}
+.qf-issued-key-next {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--qf-soft-lime);
+  color: var(--qf-ink);
+  font-size: .875rem;
+  line-height: 1.45;
+}
 .qf-drawer-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 12px clamp(12px, 2.4vw, 20px) 20px; }
 
 .qf-task-hero {

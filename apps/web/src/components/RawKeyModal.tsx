@@ -1,7 +1,3 @@
-// Shows the raw API key exactly once after issue/rotation.
-// The raw key lives only in component state (passed in as a prop) — never
-// stored, never logged.
-
 import { useState } from "react";
 import { Modal } from "./ui/Modal";
 import { Button } from "./ui/Button";
@@ -10,20 +6,23 @@ import { useT } from "../lib/i18n";
 interface Props {
   open: boolean;
   onClose: () => void;
-  /** The raw key — held only in parent component state, discarded on close. */
+  /** Held only in parent component state and discarded on close. */
   rawKey: string;
   prefix: string;
+  desktop: boolean;
 }
 
-export function RawKeyModal({ open, onClose, rawKey, prefix }: Props) {
-  const [copied, setCopied] = useState(false);
+export function RawKeyModal({ open, onClose, rawKey, prefix, desktop }: Props) {
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const t = useT();
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(rawKey).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(rawKey);
+      setCopyState("copied");
+    } catch {
+      setCopyState("error");
+    }
   };
 
   return (
@@ -31,51 +30,40 @@ export function RawKeyModal({ open, onClose, rawKey, prefix }: Props) {
       open={open}
       onClose={onClose}
       title={t("rawKey.title")}
+      description={t("rawKey.warning")}
       footer={
-        <Button onClick={onClose}>{t("rawKey.done")}</Button>
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>{t("rawKey.done")}</Button>
+          <Button type="button" onClick={handleCopy} data-modal-autofocus>
+            <svg className="size-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              {copyState === "copied" ? (
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="m5 12 4 4L19 6" />
+              ) : (
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2m-6 12h8a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2Z" />
+              )}
+            </svg>
+            {t(copyState === "copied" ? "rawKey.copied" : "rawKey.copy")}
+          </Button>
+        </>
       }
     >
-      <div className="flex flex-col gap-4">
-        {/* Warning banner */}
-        <div className="flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 px-4 py-3">
-          <svg
-            className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 9v3m0 3h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"
-            />
-          </svg>
-          <p className="text-sm text-amber-800">
-            <strong>{t("rawKey.warningBold")}</strong>{" "}
-            {t("rawKey.warning")}
-          </p>
+      <div className="qf-issued-key">
+        <div className="qf-issued-key-field">
+          <div className="qf-issued-key-heading">
+            <span className="font-semibold">{t("rawKey.label")}</span>
+            <span>{t("rawKey.prefix")}&nbsp;<code>{prefix}</code></span>
+          </div>
+          <code className="qf-issued-key-secret">{rawKey}</code>
         </div>
 
-        {/* Key prefix label */}
-        <p className="text-xs text-gray-500">
-          {t("rawKey.prefix")} <code className="rounded bg-gray-100 px-1 py-0.5">{prefix}</code>
+        <p role="status" className={copyState === "error" ? "text-sm" : "sr-only"}>
+          {copyState === "error" && t("rawKey.copyError")}
+          {copyState === "copied" && t("rawKey.copied")}
         </p>
 
-        {/* Key display */}
-        <div className="flex items-center gap-2">
-          <code className="flex-1 break-all rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-mono text-gray-800">
-            {rawKey}
-          </code>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleCopy}
-            className="flex-shrink-0"
-          >
-            {copied ? t("rawKey.copied") : t("rawKey.copy")}
-          </Button>
+        <div className="qf-issued-key-next">
+          <p className="font-semibold">{t("rawKey.next")}</p>
+          <p>{t(desktop ? "rawKey.nextDesktop" : "rawKey.nextServer")}</p>
         </div>
       </div>
     </Modal>

@@ -89,7 +89,8 @@ const en = {
 
   // ── Agents page ───────────────────────────────────────────────────────────
   "agents.title": "Agents",
-  "agents.subtitle": "Agents that receive assigned tasks through the REST API or MCP.",
+  "agents.subtitle": "Connect an agent running in another application through the REST API or MCP.",
+  "agents.desktopExternalHint": "External clients connect to a server installation of QueviFlow. To run an agent from a task in the desktop app, connect an AI model above.",
   "agents.noAgents": "No external agents yet.",
   "agents.createAgent": "Connect an external agent",
   "agents.createExternalDescription": "After creating the connection, issue a key so your agent can receive assigned tasks through the REST API or MCP.",
@@ -116,13 +117,16 @@ const en = {
 
   // ── Raw key modal ─────────────────────────────────────────────────────────
   "rawKey.title": "API key issued",
-  "rawKey.warningBold": "Save this key now.",
-  "rawKey.warning":
-    "It will not be shown again after you close this dialog. If you lose it, rotate the key to get a new one.",
-  "rawKey.prefix": "Prefix:",
-  "rawKey.copy": "Copy",
+  "rawKey.warning": "Save this key now. You can only see it while this window is open.",
+  "rawKey.label": "Connection key",
+  "rawKey.prefix": "Prefix",
+  "rawKey.copy": "Copy key",
   "rawKey.copied": "Copied",
-  "rawKey.done": "Done — I saved my key",
+  "rawKey.copyError": "Couldn’t copy the key. Select and copy it manually.",
+  "rawKey.done": "Done",
+  "rawKey.next": "What to do next",
+  "rawKey.nextServer": "In your external agent’s settings, enter this key and the REST API or MCP URL of your QueviFlow installation. Then assign the agent a task.",
+  "rawKey.nextDesktop": "Use a server installation of QueviFlow to connect an external agent. To run an agent here, connect an AI model and create a profile.",
 
   // ── Create task modal ─────────────────────────────────────────────────────
   "createTask.title": "Create task",
