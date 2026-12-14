@@ -449,14 +449,6 @@
   }
   #curve .cv-device-screen { position: relative; aspect-ratio: 8 / 5; overflow: hidden; border-radius: 5px; background: var(--color-3); }
   #curve .cv-device-screen video { display: block; width: 100%; height: 100%; object-fit: cover; }
-  #curve .cv-demo-toggle {
-    position: absolute; inset: auto 8px 8px auto; display: grid; place-items: center;
-    width: 34px; height: 34px; min-height: 0; border: 1px solid #ffffff70; border-radius: 50%;
-    background: var(--color-1); color: var(--color-3); padding: 0; cursor: pointer;
-  }
-  #curve .cv-demo-toggle[hidden], #curve .cv-demo-toggle[data-playing="true"] .cv-play-icon,
-  #curve .cv-demo-toggle[data-playing="false"] .cv-pause-icon { display: none; }
-  #curve .cv-demo-toggle:focus-visible { outline: 2px solid var(--color-1); outline-offset: 2px; }
   #curve .cv-device-base {
     position: relative; z-index: 1; height: clamp(9px, 1.72vw, 22px); margin-top: -1px;
     border-radius: 3px 3px 43% 43% / 3px 3px 84% 84%;
@@ -593,12 +585,6 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
               poster="board.webp?v=agent-demo" data-en-poster="board-en.webp?v=agent-demo"
               data-demo-src="hero-demo.mp4?v=agent-demo" data-en-demo-src="hero-demo-en.mp4?v=agent-demo"
               aria-label="Демонстрация интерфейса QueviFlow" data-en-label="QueviFlow interface demo"></video>
-            <button type="button" class="cv-demo-toggle" data-playing="false" aria-label="Воспроизвести демо" hidden>
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                <path class="cv-play-icon" d="M5 2.7v10.6L13 8 5 2.7Z" />
-                <path class="cv-pause-icon" d="M4.3 3h2.5v10H4.3zm4.8 0h2.5v10H9.1z" />
-              </svg>
-            </button>
           </div>
         </div>
         <div class="cv-device-base" aria-hidden="true"></div>
@@ -928,31 +914,19 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
 <script data-8b-part="queflow-demo-video">
 (() => {
   const video = document.querySelector('.cv-device-screen video');
-  const toggle = document.querySelector('.cv-demo-toggle');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let userChoice;
-  const isEnglish = () => document.documentElement.lang === 'en';
-  const updateToggle = () => {
-    const playing = !video.paused;
-    toggle.dataset.playing = String(playing);
-    toggle.setAttribute('aria-label', isEnglish()
-      ? playing ? 'Pause demo' : 'Play demo'
-      : playing ? 'Поставить демо на паузу' : 'Воспроизвести демо');
-  };
   const sync = () => {
-    const shouldPlay = userChoice ?? !reducedMotion.matches;
-    const source = isEnglish() ? video.dataset.enDemoSrc : video.dataset.demoSrc;
-    if ((shouldPlay || video.hasAttribute('src')) && video.getAttribute('src') !== source) {
-      video.src = source;
+    if (reducedMotion.matches) {
+      if (video.hasAttribute('src')) {
+        video.removeAttribute('src');
+        video.load();
+      }
+      return;
     }
-    if (shouldPlay) video.play().catch(updateToggle);
-    else video.pause();
-    updateToggle();
+    const source = document.documentElement.lang === 'en' ? video.dataset.enDemoSrc : video.dataset.demoSrc;
+    if (video.getAttribute('src') !== source) video.src = source;
+    video.play().catch(() => {});
   };
-  toggle.hidden = false;
-  toggle.addEventListener('click', () => { userChoice = video.paused; sync(); });
-  video.addEventListener('play', updateToggle);
-  video.addEventListener('pause', updateToggle);
   reducedMotion.addEventListener('change', sync);
   new MutationObserver(sync).observe(document.documentElement, { attributeFilter: ['lang'] });
   sync();
