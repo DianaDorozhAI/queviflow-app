@@ -58,10 +58,11 @@ function WorkspacePlan({ memberId }: { memberId: string }) {
             {ru ? "Повторить проверку" : "Retry verification"}
           </Button>
         </>}
-        {!plan.licensed && !plan.verification_pending && <a className="font-medium underline" href="https://queviflow.ru/#pricing" target="_blank" rel="noreferrer">{ru ? "Посмотреть тарифы" : "See pricing"}</a>}
-        <a className="block text-xs underline" href="https://queviflow.ru/#international-payment" target="_blank" rel="noreferrer">
+        {!plan.enabled && <p role="status">{gitHubCopy[lang].disabled}</p>}
+        {plan.enabled && !plan.licensed && !plan.verification_pending && <a className="font-medium underline" href="https://queviflow.ru/#pricing" target="_blank" rel="noreferrer">{ru ? "Посмотреть тарифы" : "See pricing"}</a>}
+        {plan.enabled && <a className="block text-xs underline" href="https://queviflow.ru/#international-payment" target="_blank" rel="noreferrer">
           {ru ? "Оплата из-за рубежа" : "International payments"}
-        </a>
+        </a>}
         <label className="block text-xs font-medium">{ru ? "Код команды" : "Team ID"}
           <input className="mt-1 w-full rounded-md border border-gray-300 p-2" value={plan.team_id} readOnly onFocus={(event) => event.currentTarget.select()} />
         </label>

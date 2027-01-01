@@ -2,7 +2,7 @@ export const gitHubCopy = {
   ru: {
     connected: "Подключён", connect: "Подключить GitHub", disconnect: "Отключить аккаунт",
     prompt: "Подключите свой GitHub, чтобы создавать ветки и черновики PR от своего имени.",
-    disabled: "Для подключения GitHub этой установке нужен Client ID приложения GitHub.",
+    disabled: "Перед покупкой Plus установите настольное приложение QueviFlow или попросите администратора настроить GitHub и проверку лицензий.",
     loading: "Проверяем подключение…", loadingRepos: "Загружаем репозитории…",
     deviceHint: "Введите этот код на GitHub, затем вернитесь к карточке.",
     openGitHub: "Открыть GitHub", confirm: "Проверить подключение", cancel: "Отмена",
@@ -38,7 +38,7 @@ export const gitHubCopy = {
   en: {
     connected: "Connected as", connect: "Connect GitHub", disconnect: "Disconnect account",
     prompt: "Connect your GitHub account to create branches and draft PRs in your name.",
-    disabled: "This installation needs a GitHub App client ID before you can connect.",
+    disabled: "Before buying Plus, install the QueviFlow desktop app or ask your administrator to configure GitHub and license verification.",
     loading: "Checking connection…", loadingRepos: "Loading repositories…",
     deviceHint: "Enter this code on GitHub, then return to the task.",
     openGitHub: "Open GitHub", confirm: "Check connection", cancel: "Cancel",

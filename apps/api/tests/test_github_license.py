@@ -1,7 +1,23 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from cryptography.fernet import Fernet
 from test_agent_tasks import _signup
+
+from app.config import settings
+
+
+@pytest.mark.asyncio
+async def test_plus_connection_requires_licensing_configuration(client, monkeypatch, issue_github_license):
+    headers = await _signup(client)
+    monkeypatch.setattr(settings, "github_client_id", "synthetic-client-id")
+    monkeypatch.setattr(settings, "github_encryption_key", Fernet.generate_key().decode())
+    valid_key = settings.github_license_public_key
+    for key, enabled in ((None, False), ("invalid", False), (valid_key, True)):
+        monkeypatch.setattr(settings, "github_license_public_key", key)
+        status = (await client.get("/github/connection", headers=headers)).raise_for_status().json()
+        assert status["enabled"] is enabled
+        assert status["licensed"] is False
 
 
 @pytest.mark.asyncio
