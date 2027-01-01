@@ -4,7 +4,7 @@
 
 A self-hosted workspace for tasks shared by people and AI agents. Run an agent with an optional AI review, then accept the result or request changes.
 
-**[Open the website](https://queviflow.ru/)** · **[Download QueviFlow](https://github.com/DianaDorozhAI/queviflow-app/releases/latest)** · [Install locally](#install-locally) · [Product Overview](docs/PRODUCT-OVERVIEW.md)
+**[Open the website](https://queviflow.ru/)** · **[Download QueviFlow](https://github.com/DianaDorozhAI/queviflow-app/releases/latest)** · [Install locally](#install-locally) · [QueviFlow Plus](https://queviflow.ru/?utm_source=github&utm_medium=referral&utm_campaign=plus&utm_content=readme_en#pricing) · [Product Overview](docs/PRODUCT-OVERVIEW.md)
 
 ![Build and tests](https://github.com/DianaDorozhAI/queviflow-app/actions/workflows/checks.yml/badge.svg)
 
@@ -17,6 +17,8 @@ A self-hosted workspace for tasks shared by people and AI agents. Run an agent w
 - Human approval and revision requests, with each attempt recorded on the task.
 - CRM with CSV import, custom deal stages, and company links to contacts, deals, tasks, and sprints.
 - REST and MCP for external agents. Russian and English interfaces.
+
+QueviFlow Plus adds GitHub repository connections, task branches, draft pull requests, and checks on linked pull requests. These features require an active license for the workspace.
 
 ## Desktop app
 
