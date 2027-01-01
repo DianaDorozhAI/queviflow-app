@@ -61,7 +61,7 @@ def build(destination: Path, repository_url: str) -> None:
             marker = f'name="billing-period" value="{period}"'
             html = html.replace(marker, f'{marker} data-checkout="{escape(link, quote=True)}"', 1)
         html = replace_section(html, "public-plus-action", """
-        <button type="button" class="m-btn" id="pr-order-open" aria-haspopup="dialog"><span class="m-btn__label" data-en="Buy Plus">Оплатить тариф</span></button>
+        <button type="button" class="m-btn" id="pr-order-open" aria-haspopup="dialog" data-plus-goal="plus_checkout_open"><span class="m-btn__label" data-en="Buy Plus">Оплатить тариф</span></button>
         """)
         html = html.replace(
             '<a id="pr-order-pay"',
@@ -71,6 +71,12 @@ def build(destination: Path, repository_url: str) -> None:
             '      <a id="pr-order-pay"',
             1,
         )
+    elif support_href:
+        plus_contact = f"{support_href}?{urlencode({'subject': 'QueviFlow Plus'})}"
+        html = replace_section(html, "public-plus-action", f"""
+        <p data-en="Online payment is currently unavailable.">Онлайн-оплата пока недоступна.</p>
+        <a class="m-btn" href="{plus_contact}" data-plus-goal="plus_contact"><span class="m-btn__label" data-en="Ask about Plus access">Узнать о подключении Plus</span></a>
+        """)
     installer = f"{repository_url}/releases/download/v{DESKTOP_VERSION}/QueviFlow-{DESKTOP_VERSION}"
     def download_url(suffix: str, platform: str) -> str:
         return escape(f"{installer}{suffix}?{urlencode({'utm_source': 'queviflow_site', 'utm_medium': 'referral', 'utm_campaign': 'desktop_download', 'utm_content': platform})}", quote=True)

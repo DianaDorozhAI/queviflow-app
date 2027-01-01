@@ -24,6 +24,12 @@ In Metrica, create JavaScript event goals named `download_windows`,
 identifiers. These measure clicks, including clicks that do not complete a download.
 Use acquisition reports with the campaign URL to compare sources.
 
+The Plus links in both READMEs use `github / referral / plus`, with `readme_ru` or
+`readme_en` as the campaign content. For this traffic, create JavaScript event goals
+`plus_pricing_view`, `plus_checkout_open`, `plus_checkout_month`, `plus_checkout_year`
+and `plus_contact`. These count views and clicks after the visitor consents.
+Use confirmed orders in the payment provider for completed purchases.
+
 ## GitHub history
 
 The daily **Archive repository traffic** workflow saves aggregate daily clones and

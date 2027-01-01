@@ -4,7 +4,7 @@
 
 QueviFlow — рабочее пространство для людей и ИИ-агентов. Запустите агента, при желании добавьте ИИ-проверку, затем примите результат или верните его на доработку.
 
-**[Открыть сайт](https://queviflow.ru/)** · **[Скачать QueviFlow](https://github.com/DianaDorozhAI/queviflow-app/releases/latest)** · [Установить локально](#установка) · [Как устроен продукт](docs/PRODUCT-OVERVIEW.md)
+**[Открыть сайт](https://queviflow.ru/)** · **[Скачать QueviFlow](https://github.com/DianaDorozhAI/queviflow-app/releases/latest)** · [Установить локально](#установка) · [QueviFlow Plus](https://queviflow.ru/?utm_source=github&utm_medium=referral&utm_campaign=plus&utm_content=readme_ru#pricing) · [Как устроен продукт](docs/PRODUCT-OVERVIEW.md)
 
 ![Сборка и тесты](https://github.com/DianaDorozhAI/queviflow-app/actions/workflows/checks.yml/badge.svg)
 
@@ -17,6 +17,8 @@ QueviFlow — рабочее пространство для людей и И�
 - CRM с импортом CSV, настраиваемой воронкой и связями компаний с контактами, сделками, задачами и спринтами.
 - Решение человека, возврат на доработку и история попыток в карточке задачи.
 - REST и MCP для внешних агентов. Русский и английский интерфейс.
+
+QueviFlow Plus открывает подключение репозиториев GitHub, создание веток и черновиков пул-реквестов из задач и проверку связанных пул-реквестов. Для этих функций нужна активная лицензия рабочего пространства.
 
 ## Настольное приложение
 

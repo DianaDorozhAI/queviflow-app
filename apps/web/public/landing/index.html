@@ -880,13 +880,16 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
   const unavailable = document.getElementById('pr-order-unavailable');
   const live = document.getElementById('pr-order-live');
   const selectPeriod = () => {
-    const url = order.querySelector('input:checked').dataset.checkout;
+    const period = order.querySelector('input:checked');
+    const url = period.dataset.checkout;
     if (url) {
       const checkout = new URL(url);
       checkout.searchParams.set('lang', document.documentElement.lang === 'en' ? 'en' : 'ru');
       pay.href = checkout;
+      pay.dataset.plusGoal = 'plus_checkout_' + period.value;
     } else {
       pay.removeAttribute('href');
+      delete pay.dataset.plusGoal;
     }
     pay.hidden = live.hidden = !url;
     unavailable.hidden = Boolean(url);
