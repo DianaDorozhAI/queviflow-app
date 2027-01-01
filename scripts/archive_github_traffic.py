@@ -14,7 +14,9 @@ def api(path, *, token=None, method="GET", payload=None):
     if payload is not None:
         command += ["--input", "-"]
     result = subprocess.run(command, input=json.dumps(payload) if payload is not None else None,
-                            text=True, capture_output=True, env=env, check=True)
+                            text=True, encoding="utf-8", capture_output=True, env=env)
+    if result.returncode:
+        raise RuntimeError(f"GitHub API request failed for {path}: {result.stderr.strip()}")
     return json.loads(result.stdout) if result.stdout.strip() else None
 
 
