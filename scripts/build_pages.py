@@ -72,6 +72,8 @@ def build(destination: Path, repository_url: str) -> None:
             1,
         )
     installer = f"{repository_url}/releases/download/v{DESKTOP_VERSION}/QueviFlow-{DESKTOP_VERSION}"
+    def download_url(suffix: str, platform: str) -> str:
+        return escape(f"{installer}{suffix}?{urlencode({'utm_source': 'queviflow_site', 'utm_medium': 'referral', 'utm_campaign': 'desktop_download', 'utm_content': platform})}", quote=True)
     html = replace_section(html, "public-install-heading", """
     <div class="m-notch"><h2 class="m-text-2"><span data-en="Install">Установите</span><br><span data-en="QueviFlow">QueviFlow</span></h2></div>
     """)
@@ -79,9 +81,9 @@ def build(destination: Path, repository_url: str) -> None:
     <div class="ct-downloads">
       <p class="ct-lead m-text-5" data-en="Download QueviFlow for your computer. The app opens in its own window and lets you work on tasks offline.">Скачайте QueviFlow для&nbsp;своего компьютера. Приложение открывается в&nbsp;отдельном окне и&nbsp;позволяет работать с&nbsp;задачами без&nbsp;интернета.</p>
       <div class="ct-platforms">
-        <a class="m-btn" href="{installer}-win-x64.exe" aria-label="Скачать для&nbsp;Windows (x64)" data-en-label="Download for Windows (x64)"><span class="m-btn__label">Windows (x64)</span></a>
-        <a class="m-btn" href="{installer}-mac-arm64.dmg" aria-label="Скачать для&nbsp;macOS (Apple Silicon)" data-en-label="Download for macOS (Apple Silicon)"><span class="m-btn__label">macOS · Apple Silicon</span></a>
-        <a class="m-btn" href="{installer}-mac-x64.dmg" aria-label="Скачать для&nbsp;macOS (Intel)" data-en-label="Download for macOS (Intel)"><span class="m-btn__label">macOS · Intel</span></a>
+        <a class="m-btn" data-download="windows" href="{download_url('-win-x64.exe', 'windows')}" aria-label="Скачать для&nbsp;Windows (x64)" data-en-label="Download for Windows (x64)"><span class="m-btn__label">Windows (x64)</span></a>
+        <a class="m-btn" data-download="mac_arm64" href="{download_url('-mac-arm64.dmg', 'mac_arm64')}" aria-label="Скачать для&nbsp;macOS (Apple Silicon)" data-en-label="Download for macOS (Apple Silicon)"><span class="m-btn__label">macOS · Apple Silicon</span></a>
+        <a class="m-btn" data-download="mac_x64" href="{download_url('-mac-x64.dmg', 'mac_x64')}" aria-label="Скачать для&nbsp;macOS (Intel)" data-en-label="Download for macOS (Intel)"><span class="m-btn__label">macOS · Intel</span></a>
       </div>
     </div>
     """)
@@ -90,7 +92,7 @@ def build(destination: Path, repository_url: str) -> None:
       <a href="{repository_url}/blob/main/docs/INSTALL.ru.md#настольное-приложение" data-en-href="{repository_url}/blob/main/docs/INSTALL.md#desktop-app">
         <span data-en="Installation guide">Инструкция по&nbsp;установке</span><span aria-hidden="true">↗</span>
       </a>
-      <a href="{installer}.zip"><span data-en="Docker Compose bundle">Архив для&nbsp;Docker Compose</span><span aria-hidden="true">↓</span></a>
+      <a data-download="zip" href="{download_url('.zip', 'zip')}"><span data-en="Docker Compose bundle">Архив для&nbsp;Docker Compose</span><span aria-hidden="true">↓</span></a>
     </nav>
     """)
     html = replace_section(html, "public-footer", f"""
@@ -131,6 +133,12 @@ def build(destination: Path, repository_url: str) -> None:
     html = html.replace('data-en="Sign in">Войти', 'data-en="Install">Установить')
     if "../auth" in html or "localhost" in html:
         raise ValueError("The public landing still links to a local app route")
+
+    metrica_id = os.getenv("QUEVIFLOW_METRICA_ID", "").strip()
+    if metrica_id:
+        if not metrica_id.isascii() or not metrica_id.isdigit() or int(metrica_id) <= 0:
+            raise ValueError("QUEVIFLOW_METRICA_ID must be a positive counter ID")
+        html = html.replace("</body>", f'<script src="download-analytics.js" data-counter="{metrica_id}" defer></script>\n</body>', 1)
 
     destination.mkdir(parents=True, exist_ok=True)
     for asset in landing.iterdir():

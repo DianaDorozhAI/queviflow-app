@@ -25,6 +25,7 @@ jobs:
         env:
           QUEVIFLOW_PUBLIC_SELLER_CONTACTS: ${{ secrets.QUEVIFLOW_PUBLIC_SELLER_CONTACTS }}
           QUEVIFLOW_BILLING_ORIGIN: ${{ vars.QUEVIFLOW_BILLING_ORIGIN }}
+          QUEVIFLOW_METRICA_ID: ${{ vars.QUEVIFLOW_METRICA_ID }}
       - uses: actions/upload-pages-artifact@v3
         id: upload
         with:
