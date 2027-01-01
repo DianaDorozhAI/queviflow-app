@@ -100,7 +100,7 @@ async def connection_status(current: Current, session: Session):
     except github_license.StatusUnavailable:
         licensed, pending = False, True
     connection = await session.get(GitHubConnection, current.id) if licensed else None
-    enabled = github.configured()
+    enabled = github.configured() and github_license.configured()
     login = connection.login if enabled and _live(connection) else None
     return {
         "enabled": enabled, "login": login, "licensed": licensed, "team_id": workspace.id,

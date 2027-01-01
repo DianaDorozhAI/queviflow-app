@@ -70,14 +70,29 @@ def _decode(value: str) -> bytes:
     return b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
 
 
+def _verification_key() -> Ed25519PublicKey | None:
+    value = settings.github_license_public_key
+    if not value:
+        return None
+    try:
+        return Ed25519PublicKey.from_public_bytes(_decode(value))
+    except ValueError:
+        return None
+
+
+def configured() -> bool:
+    return _verification_key() is not None
+
+
 def verify(token: str | None, workspace_id: UUID) -> Claims | None:
-    public_key = settings.github_license_public_key
-    if not token or len(token) > 4000 or not public_key:
+    if not token or len(token) > 4000:
+        return None
+    verifier = _verification_key()
+    if verifier is None:
         return None
     try:
         encoded, signature = token.split(".")
         payload = _decode(encoded)
-        verifier = Ed25519PublicKey.from_public_bytes(_decode(public_key))
         verifier.verify(_decode(signature), payload)
         claims = Claims.model_validate_json(payload)
     except (ValueError, InvalidSignature, ValidationError):
