@@ -1,5 +1,8 @@
 """Build the public QueviFlow walkthrough from the app's landing assets."""
 
+from argparse import ArgumentParser
+from datetime import date, datetime, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 from html import escape
 import json
 import os
@@ -9,9 +12,54 @@ import shutil
 from string import Template
 import sys
 from urllib.parse import urlencode, urlsplit
+from urllib.request import urlopen
+from xml.etree import ElementTree
 
 
 DESKTOP_VERSION = "0.5.4"
+CBR_RATES_URL = "https://www.cbr.ru/scripts/XML_daily.asp"
+
+
+def parse_usd_rate(data: bytes, today: date) -> tuple[Decimal, date]:
+    root = ElementTree.fromstring(data)
+    effective = datetime.strptime(root.attrib["Date"], "%d.%m.%Y").date()
+    if not today - timedelta(days=21) <= effective <= today + timedelta(days=1):
+        raise ValueError("The exchange rate date is outside the expected range")
+    usd = next(row for row in root.findall("Valute") if row.findtext("CharCode") == "USD")
+    rate = Decimal(usd.findtext("Value", "").replace(",", ".")) / int(usd.findtext("Nominal", ""))
+    if not rate.is_finite() or not Decimal(1) <= rate <= Decimal(1000):
+        raise ValueError("USD exchange rate is outside the expected range")
+    return rate, effective
+
+
+def fetch_usd_rate() -> tuple[Decimal, date] | None:
+    try:
+        with urlopen(CBR_RATES_URL, timeout=6) as response:
+            data = response.read(128 * 1024 + 1)
+        if len(data) > 128 * 1024:
+            raise ValueError("Currency rates file is too large")
+        return parse_usd_rate(data, date.today())
+    except (OSError, ValueError, KeyError, StopIteration, ArithmeticError, ElementTree.ParseError):
+        print("Bank of Russia USD rate unavailable. Showing RUB prices.", file=sys.stderr)
+        return None
+
+
+def show_usd_prices(html: str, exchange: tuple[Decimal, date] | None) -> str:
+    if exchange is None:
+        return html
+    rate, effective = exchange
+
+    def convert(match: re.Match[str]) -> str:
+        rubles, prefix = match.groups()
+        usd = (Decimal(rubles) / rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        return f'data-en="{prefix or ""}≈ USD {usd:,.2f}"'
+
+    html = re.sub(r'data-rub="(\d+)" data-en="(Save )?[\d,]+ RUB"', convert, html)
+    note = (
+        f"USD estimates use the Bank of Russia rate effective {effective:%d %b %Y}. "
+        "Orders are priced in RUB. The final card charge may differ."
+    )
+    return replace_section(html, "public-exchange-note", f'<p class="pr-exchange-note">{note}</p>')
 
 
 def replace_section(html: str, name: str, markup: str) -> str:
@@ -22,7 +70,7 @@ def replace_section(html: str, name: str, markup: str) -> str:
     return result
 
 
-def build(destination: Path, repository_url: str) -> None:
+def build(destination: Path, repository_url: str, exchange: tuple[Decimal, date] | None = None) -> None:
     root = Path(__file__).resolve().parents[1]
     public = root / "apps" / "web" / "public"
     landing = public / "landing"
@@ -47,6 +95,7 @@ def build(destination: Path, repository_url: str) -> None:
         support_link = f'<a href="{support_href}" data-en="Support">Поддержка</a>'
 
     html = (landing / "index.html").read_text(encoding="utf-8")
+    html = show_usd_prices(html, exchange)
     checkout_origin = os.getenv("QUEVIFLOW_BILLING_ORIGIN", "").strip().rstrip("/")
     if checkout_origin:
         parsed = urlsplit(checkout_origin)
@@ -159,4 +208,9 @@ def build(destination: Path, repository_url: str) -> None:
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1]), sys.argv[2].rstrip("/"))
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("destination", type=Path)
+    parser.add_argument("repository_url")
+    parser.add_argument("--fetch-rates", action="store_true")
+    args = parser.parse_args()
+    build(args.destination, args.repository_url.rstrip("/"), fetch_usd_rate() if args.fetch_rates else None)

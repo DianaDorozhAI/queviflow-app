@@ -262,6 +262,7 @@
   .pr-price .pr-currency { font-family: var(--font-2); font-size: .68em; font-stretch: normal; }
   #pricing .pr-billing-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: -6px; }
   #pricing .pr-saving { padding: 2px 9px; border-radius: var(--radius-2); background: var(--color-1); color: var(--color-3); font-size: 13px; white-space: nowrap; }
+  html:not([lang="en"]) .pr-exchange-note { display: none; }
   #pricing .pr-feats { display: grid; gap: 9px; }
   #pricing .pr-feats li { position: relative; padding: 9px 0 0 22px; border-top: 1px solid color-mix(in srgb, currentColor 28%, transparent); }
   #pricing .pr-feats li::before { content: ''; position: absolute; top: 16px; left: 3px; width: 10px; height: 6px; border: solid currentColor; border-width: 0 0 2px 2px; rotate: -45deg; }
@@ -713,8 +714,9 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
         </article>
         <article id="international-payment" class="pr-plan pr-plan--pick" aria-labelledby="pr-github-title">
           <h3 id="pr-github-title" class="m-text-3">QueviFlow Plus</h3>
-          <p class="pr-price"><strong>490&nbsp;<span class="pr-currency" data-en="RUB">₽</span></strong><span data-en="/ team per month">/&nbsp;команда в&nbsp;месяц</span></p>
-          <p class="pr-billing-line"><strong data-en="4,900 RUB">4&nbsp;900&nbsp;₽</strong><span data-en="/ team, paid yearly">/&nbsp;команда при&nbsp;оплате за&nbsp;год</span><span class="pr-saving" data-en="Save 980 RUB">Экономия 980&nbsp;₽</span></p>
+          <p class="pr-price"><strong data-rub="490" data-en="490 RUB">490&nbsp;₽</strong><span data-en="/ team per month">/&nbsp;команда в&nbsp;месяц</span></p>
+          <p class="pr-billing-line"><strong data-rub="4900" data-en="4,900 RUB">4&nbsp;900&nbsp;₽</strong><span data-en="/ team, paid yearly">/&nbsp;команда при&nbsp;оплате за&nbsp;год</span><span class="pr-saving" data-rub="980" data-en="Save 980 RUB">Экономия 980&nbsp;₽</span></p>
+          <!-- public-exchange-note:start --><!-- public-exchange-note:end -->
           <p class="pr-includes" data-en="Everything in QueviFlow Free, plus">Всё из&nbsp;QueviFlow Free, плюс</p>
           <ul class="pr-feats">
             <li data-en="Connect GitHub repositories">Подключение репозиториев GitHub</li>
@@ -723,6 +725,7 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
             <li data-en="See check results in the task">Результаты проверок в&nbsp;карточке задачи</li>
             <li data-en="Module updates and support">Обновления модуля и&nbsp;поддержка</li>
           </ul>
+          <p><a class="m-link" href="https://robokassa.com/payments/payment-method/inostrannye-karty/" data-en="Robokassa’s rules for foreign cards">Условия Робокассы для иностранных карт</a></p>
           <!-- public-plus-action:start --><!-- public-plus-action:end -->
         </article>
       </div>
@@ -732,10 +735,11 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
       <p data-en="GitHub automation for your team.">Автоматизация работы с&nbsp;GitHub для&nbsp;команды.</p>
       <fieldset class="pr-cycle">
         <legend data-en="Billing period">Период оплаты</legend>
-        <label><input type="radio" name="billing-period" value="month" checked><span data-en="One month">Месяц</span><strong data-en="490 RUB">490&nbsp;₽</strong></label>
-        <label><input type="radio" name="billing-period" value="year"><span data-en="One year">Год</span><strong data-en="4,900 RUB">4&nbsp;900&nbsp;₽</strong><small data-en="One payment. Save 980 RUB.">Один платёж. Экономия 980&nbsp;₽.</small></label>
+        <label><input type="radio" name="billing-period" value="month" checked><span data-en="One month">Месяц</span><strong data-rub="490" data-en="490 RUB">490&nbsp;₽</strong></label>
+        <label><input type="radio" name="billing-period" value="year"><span data-en="One year">Год</span><strong data-rub="4900" data-en="4,900 RUB">4&nbsp;900&nbsp;₽</strong><small data-en="One payment.">Один платёж.</small></label>
       </fieldset>
       <p id="pr-order-note"><span id="pr-order-unavailable" data-en="Payments for this period are not available yet.">Оплата за&nbsp;этот период пока недоступна.</span><span id="pr-order-live" hidden data-en="Have your team ID ready. You can find it in the plan menu in QueviFlow.">Подготовьте код команды. Он находится в&nbsp;меню тарифа в&nbsp;QueviFlow.</span></p>
+      <p class="pr-exchange-note">The order is priced in RUB. The payment page shows the amount for your card.</p>
       <a id="pr-order-pay" class="m-btn pr-pay" hidden><span class="m-btn__label" data-en="Continue to payment">Перейти к&nbsp;оплате</span></a>
       <form method="dialog"><button class="m-link" autofocus><span class="m-link__label" data-en="Back to pricing">К&nbsp;тарифам</span></button></form>
     </dialog>
