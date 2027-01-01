@@ -1,0 +1,222 @@
+{
+  "days": {
+    "2026-12-18": {
+      "clones": {
+        "count": 2,
+        "uniques": 2
+      },
+      "views": {
+        "count": 0,
+        "uniques": 0
+      }
+    },
+    "2026-12-19": {
+      "clones": {
+        "count": 3,
+        "uniques": 2
+      },
+      "views": {
+        "count": 0,
+        "uniques": 0
+      }
+    },
+    "2026-12-20": {
+      "clones": {
+        "count": 1,
+        "uniques": 1
+      },
+      "views": {
+        "count": 0,
+        "uniques": 0
+      }
+    },
+    "2026-12-21": {
+      "clones": {
+        "count": 1,
+        "uniques": 1
+      },
+      "views": {
+        "count": 0,
+        "uniques": 0
+      }
+    },
+    "2026-12-22": {
+      "clones": {
+        "count": 0,
+        "uniques": 0
+      },
+      "views": {
+        "count": 0,
+        "uniques": 0
+      }
+    },
+    "2026-12-23": {
+      "clones": {
+        "count": 0,
+        "uniques": 0
+      },
+      "views": {
+        "count": 1,
+        "uniques": 1
+      }
+    },
+    "2026-12-24": {
+      "clones": {
+        "count": 2,
+        "uniques": 1
+      },
+      "views": {
+        "count": 0,
+        "uniques": 0
+      }
+    },
+    "2026-12-25": {
+      "clones": {
+        "count": 0,
+        "uniques": 0
+      },
+      "views": {
+        "count": 0,
+        "uniques": 0
+      }
+    },
+    "2026-12-26": {
+      "clones": {
+        "count": 1,
+        "uniques": 1
+      },
+      "views": {
+        "count": 0,
+        "uniques": 0
+      }
+    },
+    "2026-12-27": {
+      "clones": {
+        "count": 0,
+        "uniques": 0
+      },
+      "views": {
+        "count": 0,
+        "uniques": 0
+      }
+    },
+    "2026-12-28": {
+      "clones": {
+        "count": 2,
+        "uniques": 2
+      },
+      "views": {
+        "count": 0,
+        "uniques": 0
+      }
+    },
+    "2026-12-29": {
+      "clones": {
+        "count": 0,
+        "uniques": 0
+      },
+      "views": {
+        "count": 0,
+        "uniques": 0
+      }
+    },
+    "2026-12-30": {
+      "clones": {
+        "count": 0,
+        "uniques": 0
+      },
+      "views": {
+        "count": 0,
+        "uniques": 0
+      }
+    },
+    "2026-12-31": {
+      "clones": {
+        "count": 0,
+        "uniques": 0
+      },
+      "views": {
+        "count": 0,
+        "uniques": 0
+      }
+    }
+  },
+  "snapshots": {
+    "2027-01-01": {
+      "referrers_last_14_days": [
+        {
+          "count": 1,
+          "referrer": "queviflow.ru",
+          "uniques": 1
+        }
+      ],
+      "release_assets": {
+        "v0.1.0": {
+          "Queflow-0.1.0.zip": 4,
+          "SHA256SUMS.txt": 3
+        },
+        "v0.1.1": {
+          "Queflow-0.1.1.zip": 4,
+          "SHA256SUMS.txt": 3
+        },
+        "v0.2.0": {
+          "Queflow-0.2.0.zip": 3,
+          "SHA256SUMS.txt": 3
+        },
+        "v0.3.0": {
+          "Queflow-0.3.0.zip": 5,
+          "SHA256SUMS.txt": 5
+        },
+        "v0.4.0": {
+          "Queflow-0.4.0-mac-arm64.dmg": 4,
+          "Queflow-0.4.0-mac-x64.dmg": 4,
+          "Queflow-0.4.0-win-x64.exe": 5,
+          "Queflow-0.4.0.zip": 4,
+          "SHA256SUMS.txt": 4
+        },
+        "v0.4.1": {
+          "QueviFlow-0.4.1-mac-arm64.dmg": 7,
+          "QueviFlow-0.4.1-mac-x64.dmg": 6,
+          "QueviFlow-0.4.1-win-x64.exe": 7,
+          "QueviFlow-0.4.1.zip": 3,
+          "SHA256SUMS.txt": 9
+        },
+        "v0.5.0": {
+          "QueviFlow-0.5.0-mac-arm64.dmg": 9,
+          "QueviFlow-0.5.0-mac-x64.dmg": 9,
+          "QueviFlow-0.5.0-win-x64.exe": 11,
+          "QueviFlow-0.5.0.zip": 6,
+          "SHA256SUMS.txt": 9
+        },
+        "v0.5.1": {
+          "QueviFlow-0.5.1-mac-arm64.dmg": 11,
+          "QueviFlow-0.5.1-mac-x64.dmg": 11,
+          "QueviFlow-0.5.1-win-x64.exe": 11,
+          "QueviFlow-0.5.1.zip": 7,
+          "SHA256SUMS.txt": 6
+        },
+        "v0.5.2": {
+          "QueviFlow-0.5.2-mac-arm64.dmg": 4,
+          "QueviFlow-0.5.2-mac-x64.dmg": 4,
+          "QueviFlow-0.5.2-win-x64.exe": 5,
+          "QueviFlow-0.5.2.zip": 3,
+          "SHA256SUMS.txt": 6
+        },
+        "v0.5.3": {
+          "QueviFlow-0.5.3-mac-arm64.dmg": 4,
+          "QueviFlow-0.5.3-mac-x64.dmg": 4,
+          "QueviFlow-0.5.3-win-x64.exe": 7,
+          "QueviFlow-0.5.3.zip": 3,
+          "SHA256SUMS.txt": 7
+        },
+        "v0.5.4": {
+          "QueviFlow-0.5.4-mac-arm64.dmg": 7,
+          "QueviFlow-0.5.4-mac-x64.dmg": 7,
+          "QueviFlow-0.5.4-win-x64.exe": 11,
+          "QueviFlow-0.5.4.zip": 9,
+          "SHA256SUMS.txt": 4
+        }
+      }
+    }
+  }
+}
